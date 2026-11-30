@@ -66,7 +66,10 @@ Name: "{group}\WinSSH documentation"; Filename: "{app}\README.md"
 [Run]
 ; Writes the Windows Terminal fragment with this install's path (updates it on upgrade).
 Filename: "{app}\{#AppExe}"; Parameters: "--wt-install"; Tasks: wtprofiles; Flags: runhidden waituntilterminated; StatusMsg: "Adding WinSSH to Windows Terminal..."
-Filename: "{code:WtExe}"; Parameters: "-p ""WinSSH"""; Description: "Open WinSSH in Windows Terminal"; Tasks: wtprofiles; Check: HasWindowsTerminal; Flags: nowait postinstall skipifsilent
+; Runs the exe itself, not "wt -p WinSSH": a Windows Terminal that was already running has not read
+; the new fragment, and its settings.json stub of the profile (no command line) would open cmd.exe.
+Filename: "{code:WtExe}"; Parameters: "-d ""{%USERPROFILE}"" ""{app}\{#AppExe}"""; Description: "Open WinSSH in Windows Terminal"; Check: HasWindowsTerminal; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#AppExe}"; WorkingDir: "{%USERPROFILE}"; Description: "Open WinSSH"; Check: not HasWindowsTerminal; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
 Filename: "{app}\{#AppExe}"; Parameters: "--wt-uninstall"; Flags: runhidden waituntilterminated; RunOnceId: "WtUninstall"
