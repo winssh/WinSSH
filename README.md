@@ -4,10 +4,12 @@
 
 **SSH terminal for Windows, built to run as a Windows Terminal tab, with keyword highlighting you can configure.**
 
-> Status: early development (milestone M6). Interactive SSH sessions, keyword highlighting with
-> custom rules, profiles, the connection picker, Windows Terminal integration, an installer,
-> automatic reconnect and session logs.
-> See [docs/PLAN.md](docs/PLAN.md) for goals, design and milestones.
+![WinSSH demo: pick a profile, edit it, connect and see highlighted output](docs/images/winssh-demo.gif)
+
+Interactive SSH sessions, keyword highlighting with custom rules, profiles, a connection picker,
+Windows Terminal integration, an installer, automatic reconnect, session logs and commands typed
+after connecting. See [docs/PLAN.md](https://github.com/winssh/WinSSH/blob/main/docs/PLAN.md) for
+goals, design and milestones.
 
 ## Usage
 
@@ -23,10 +25,10 @@ winssh [options] <profile>
   --no-highlight          Turn off keyword highlighting
   --keepalive <sec>       Send a keepalive every <sec> seconds (0 = off)
   --host-key-policy <p>   strict (default), accept-new, or warn-on-change
-  --legacy-algorithms     Allow ssh-rsa and SHA-1 key exchange (old devices)
+  --legacy-algorithms     Also offer ssh-rsa/ssh-dss, SHA-1 kex, CBC (old devices)
   --reconnect             Reconnect when the connection drops (device reboot); --no-reconnect
   --log                   Log the session to %LOCALAPPDATA%\WinSSH\logs; --no-log
-  --log-no-timestamps     No time at the start of each log file line (on by default)
+  --log-no-timestamps     Leave out the time on each log file line (on by default)
   --timestamps            Show the time at the start of each line on screen (off by default)
   --on-connect <command>  Type a command after connecting and after each reconnect (repeatable);
                           --no-on-connect skips the profile's commands
@@ -34,10 +36,12 @@ winssh [options] <profile>
   -h, --help              Show this help
 ```
 
+Run `winssh --help` for all options (profiles, rules, Windows Terminal).
+
 ### Profiles
 
 ```powershell
-winssh --save cb2-lab --highlight default,journal root@10.0.0.108   # save
+winssh --save cb2-lab --keepalive 30 root@10.0.0.108                # save
 winssh cb2-lab                                                       # connect
 winssh --list                                                        # profiles and recent connections
 winssh --import-ssh-config                                           # from ~/.ssh/config
@@ -56,9 +60,9 @@ both show the info):
 
 | Key | Action |
 |---|---|
-| `h` | Help |
+| `h` or `?` | Help |
 | `f` | Toggle keyword highlighting |
-| `i` | Connection info (server, host key fingerprint, cipher) |
+| `i` | Connection info (server, host key, cipher, auth, reconnect, log) |
 | `r` | Reconnect now |
 | `l` | Session log to a file on/off |
 | `t` | Timestamps on screen on/off |
@@ -69,7 +73,7 @@ both show the info):
 
 Output is scanned for keywords and colored without touching the server's own escape sequences
 or colors. Highlighting pauses while a full-screen app (vim, less, htop) is open. Default rules
-(case-insensitive, whole words), the same as WinSerial:
+(case-insensitive, whole words):
 
 | Color | Matches |
 |---|---|
@@ -86,7 +90,7 @@ session is open. See [docs/highlight-rules.md](docs/highlight-rules.md).
 ```powershell
 winssh --init-rules                  # create a commented starter file
 winssh --check-rules                 # validate it and preview the colors
-winssh --highlight default,journal root@10.0.0.108
+winssh --highlight default,journal root@10.0.0.108   # 'journal' is in the starter file
 ```
 
 ## Install
@@ -97,6 +101,9 @@ From the [Releases](https://github.com/winssh/WinSSH/releases) page:
   to your PATH and adds WinSSH (and one entry per profile) to the Windows Terminal menu.
 - **Portable** `WinSSH-portable-<version>.zip`: unzip and run `WinSSH.exe`. To add it to Windows
   Terminal, run `WinSSH.exe --wt-install` once (again after moving the exe).
+
+Uninstalling keeps your profiles, rules and history (`%APPDATA%\WinSSH`), session logs
+(`%LOCALAPPDATA%\WinSSH\logs`) and saved passwords (Windows Credential Manager).
 
 ### Windows Terminal
 
@@ -141,13 +148,12 @@ Merge `develop` into `main`, then tag `main`; the release workflow builds, tests
 the installer, the portable zip and `SHA256SUMS.txt`. The version comes from the tag.
 
 `scripts\tag.ps1` picks the next tag from the [Conventional Commits](https://www.conventionalcommits.org)
-since the last release (`feat:` → minor, otherwise patch; `!` / `BREAKING CHANGE` → major, or minor
-while on 0.x) and checks that the commit is on `main` and its CI is green:
+since the last release (`feat:` → minor, otherwise patch; `!` / `BREAKING CHANGE` → major) and checks that the commit is on `main` and its CI is green:
 
 ```powershell
 .\scripts\tag.ps1 -DryRun          # show the tag that would be created, and why
-.\scripts\tag.ps1 -Rc -Push        # next release candidate, e.g. v0.2.0-rc1, rc2, ...
-.\scripts\tag.ps1 -Push            # the release itself, e.g. v0.2.0
+.\scripts\tag.ps1 -Rc -Push        # next release candidate, e.g. v1.1.0-rc1, rc2, ...
+.\scripts\tag.ps1 -Push            # the release itself, e.g. v1.1.0
 .\scripts\tag.ps1 -Bump major -Push / -Version 1.0.0 -Push   # choose the version yourself
 ```
 
@@ -157,10 +163,12 @@ Without `-Push` the tag is only created locally. The same is available on GitHub
 To package locally (needs Inno Setup 6):
 
 ```powershell
-cmake --preset default "-DWINSSH_VERSION=0.2.0-rc1"   # quotes needed in PowerShell
+cmake --preset default "-DWINSSH_VERSION=1.1.0-rc1"   # quotes needed in PowerShell
 cmake --build --preset release
-.\scripts\package.ps1 -Version 0.2.0-rc1          # -> build\dist
+.\scripts\package.ps1 -Version 1.1.0-rc1          # -> build\dist
 ```
+
+`WINSSH_VERSION` is a CMake cache variable: reconfigure with `"-DWINSSH_VERSION=0.0.0-dev"` afterwards.
 
 ### Layout
 
@@ -184,12 +192,10 @@ tests/e2e/          end-to-end scripts against a real SSH host
 tools/conpty-run/   test driver: runs WinSSH in a pseudo console and checks its output
 cmake/              Version.h template
 installer/          Inno Setup script
-scripts/            packaging (portable zip + installer)
-spike/              throwaway M0 experiments (not part of the build)
+scripts/            packaging (portable zip + installer) and release tagging
+spike/              throwaway M0/M2 experiments (not part of the build)
 docs/PLAN.md        plan, decisions, milestones
 ```
-
-More modules are added in later milestones (see docs/PLAN.md).
 
 ### End-to-end tests
 

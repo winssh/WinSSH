@@ -49,7 +49,7 @@ EscapeResult EscapeKeys::Feed(std::string_view keys)
 std::string EscapeKeys::HelpText()
 {
     return "WinSSH commands: press Ctrl+] then (with or without Ctrl)\r\n"
-           "  h  this help\r\n"
+           "  h, ?  this help\r\n"
            "  f  toggle keyword highlighting\r\n"
            "  i  connection info\r\n"
            "  r  reconnect now\r\n"

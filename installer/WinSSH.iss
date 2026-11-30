@@ -74,7 +74,8 @@ Filename: "{app}\{#AppExe}"; WorkingDir: "{%USERPROFILE}"; Description: "Open Wi
 [UninstallRun]
 Filename: "{app}\{#AppExe}"; Parameters: "--wt-uninstall"; Flags: runhidden waituntilterminated; RunOnceId: "WtUninstall"
 
-; Settings, profiles, history (%APPDATA%\WinSSH) and saved passwords (Credential Manager) are kept
+; Settings, profiles, history (%APPDATA%\WinSSH), session logs (%LOCALAPPDATA%\WinSSH\logs) and saved
+; passwords (Credential Manager) are kept
 ; on uninstall, like most apps; delete them by hand to remove everything.
 
 [Code]
