@@ -23,6 +23,7 @@ struct ConnectPlan
     int keepAliveSec = 0;
     config::HostKeyPolicy hostKeyPolicy = config::HostKeyPolicy::Strict;
     bool legacyAlgorithms = false;
+    config::AuthMode auth = config::AuthMode::Key;
     bool savePassword = false;
     bool reconnect = false; // reconnect when the connection drops
     bool logEnabled = false;       // session log from the start

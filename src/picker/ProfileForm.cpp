@@ -60,10 +60,11 @@ ProfileForm FormFromProfile(const config::Profile &p, bool hasSavedPassword)
     ProfileForm f;
     f.id = p.id;
     f.originalId = p.id;
-    f.name = p.name == p.id ? "" : p.name;
+    f.name = p.name;
     f.host = p.host;
     f.port = std::to_string(p.port);
     f.user = p.user;
+    f.auth = FormAuthMode(p);
     f.identityFile = p.identityFile;
     f.savePassword = p.savePassword;
     f.highlight = JoinList(p.highlight);
@@ -92,17 +93,6 @@ ProfileForm FormFromRecent(const config::RecentEntry &r)
 std::optional<FormError> ValidateForm(const ProfileForm &f, const std::vector<config::Profile> &existing,
                                       bool forSave)
 {
-    if (forSave)
-    {
-        const std::string id = Trim(f.id);
-        if (!config::IsValidProfileId(id))
-            return FormError{kFieldId, "Profile ID: 1-64 letters, digits, '.', '_' or '-'."};
-        // Conflict unless the profile found is the one being edited (ids are not case-sensitive).
-        const config::Profile *other = config::FindProfile(existing, id);
-        const config::Profile *self = f.originalId.empty() ? nullptr : config::FindProfile(existing, f.originalId);
-        if (other && other != self)
-            return FormError{kFieldId, "A profile with ID '" + other->id + "' already exists."};
-    }
     const std::string host = Trim(f.host);
     if (host.empty())
         return FormError{kFieldHost, "Host is required."};
@@ -117,6 +107,18 @@ std::optional<FormError> ValidateForm(const ProfileForm &f, const std::vector<co
     for (const auto &set : SplitList(f.highlight))
         if (set.find_first_of(" \t") != std::string::npos)
             return FormError{kFieldHighlight, "Highlight sets are names separated by commas."};
+    // The id comes last: it is usually derived from the name or host, which are checked first.
+    if (forSave)
+    {
+        const std::string id = Trim(f.id);
+        if (!config::IsValidProfileId(id))
+            return FormError{kFieldId, "Profile ID: 1-64 letters, digits, '.', '_' or '-'."};
+        // Conflict unless the profile found is the one being edited (ids are not case-sensitive).
+        const config::Profile *other = config::FindProfile(existing, id);
+        const config::Profile *self = f.originalId.empty() ? nullptr : config::FindProfile(existing, f.originalId);
+        if (other && other != self)
+            return FormError{kFieldId, "A profile with ID '" + other->id + "' already exists."};
+    }
     return std::nullopt;
 }
 
@@ -128,8 +130,10 @@ config::Profile ProfileFromForm(const ProfileForm &f, const config::Profile *ori
     p.host = Trim(f.host);
     p.port = ToInt(f.port).value_or(22);
     p.user = Trim(f.user);
-    p.identityFile = Trim(f.identityFile);
-    p.savePassword = f.savePassword;
+    p.auth = f.auth;
+    const bool password = f.auth == config::AuthMode::Password;
+    p.identityFile = password ? std::string() : Trim(f.identityFile);
+    p.savePassword = password && f.savePassword;
     p.highlight = SplitList(f.highlight);
     p.keepAliveSec = ToInt(f.keepAlive.empty() ? "0" : f.keepAlive).value_or(0);
     p.hostKeyPolicy = f.hostKeyPolicy;
@@ -155,18 +159,30 @@ config::Profile ProfileFromForm(const ProfileForm &f, const config::Profile *ori
     return p;
 }
 
-std::string SuggestId(const std::string &host, const std::vector<config::Profile> &existing)
+config::AuthMode FormAuthMode(const config::Profile &p)
+{
+    if (p.auth == config::AuthMode::Password || (p.savePassword && p.identityFile.empty()))
+        return config::AuthMode::Password;
+    return config::AuthMode::Key;
+}
+
+std::string SuggestId(const std::string &nameOrHost, const std::vector<config::Profile> &existing)
 {
     std::string base;
-    for (char c : Trim(host))
+    for (char c : Trim(nameOrHost))
     {
         const unsigned char u = static_cast<unsigned char>(c);
-        base += (std::isalnum(u) || c == '.' || c == '_' || c == '-') ? c : '-';
+        const char out = (std::isalnum(u) || c == '.' || c == '_' || c == '-') ? c : '-';
+        if (out == '-' && !base.empty() && base.back() == '-')
+            continue; // "CB2 - lab" -> "CB2-lab"
+        base += out;
     }
     while (!base.empty() && base.front() == '-')
         base.erase(0, 1);
     if (base.size() > 56)
         base.resize(56);
+    while (!base.empty() && base.back() == '-')
+        base.pop_back();
     if (base.empty())
         base = "host";
     std::string id = base;

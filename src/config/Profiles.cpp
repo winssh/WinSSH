@@ -20,7 +20,7 @@ using nlohmann::json;
 
 const std::set<std::string> kKnownFields = {"id",           "name",          "host",         "port",
                                             "user",         "identityFile",  "savePassword", "highlight",
-                                            "keepAliveSec", "hostKeyPolicy", "legacyAlgorithms",
+                                            "keepAliveSec", "hostKeyPolicy", "legacyAlgorithms", "auth",
                                             "autoReconnect", "log", "screenTimestamps", "onConnect"};
 
 // A JSON integer that fits in an int (a larger one would be truncated by get<int>).
@@ -67,6 +67,20 @@ std::string ToString(HostKeyPolicy policy)
     case HostKeyPolicy::Strict:
     default: return "strict";
     }
+}
+
+std::string ToString(AuthMode mode)
+{
+    return mode == AuthMode::Password ? "password" : "key";
+}
+
+std::optional<AuthMode> ParseAuthMode(std::string_view text)
+{
+    if (text == "key")
+        return AuthMode::Key;
+    if (text == "password")
+        return AuthMode::Password;
+    return std::nullopt;
 }
 
 std::optional<HostKeyPolicy> ParseHostKeyPolicy(std::string_view text)
@@ -186,6 +200,16 @@ ProfileFile ParseProfiles(std::string_view text)
             }
             p.hostKeyPolicy = *policy;
         }
+        if (j.contains("auth"))
+        {
+            const auto mode = j["auth"].is_string() ? ParseAuthMode(j["auth"].get<std::string>()) : std::nullopt;
+            if (!mode)
+            {
+                pf.errors.push_back(where + ": \"auth\" must be key or password");
+                continue;
+            }
+            p.auth = *mode;
+        }
         const std::string label = where + (p.id.empty() ? "" : " ('" + p.id + "')");
         if (!IsValidProfileId(p.id))
         {
@@ -259,6 +283,8 @@ std::string SerializeProfiles(const std::vector<Profile> &profiles)
             j["user"] = p.user;
         if (!p.identityFile.empty())
             j["identityFile"] = p.identityFile;
+        if (p.auth != AuthMode::Key)
+            j["auth"] = ToString(p.auth);
         if (p.savePassword)
             j["savePassword"] = true;
         if (!p.highlight.empty())

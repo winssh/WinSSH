@@ -2,7 +2,7 @@
 
 **SSH terminal for Windows, built to run as a Windows Terminal tab, with keyword highlighting you can configure.**
 
-Status: v1 implemented (M0–M6). Decisions D1–D5 and D9–D11 are in section 11.
+Status: v1 implemented (M0–M6). Decisions D1–D5 and D9–D12 are in section 11.
 
 ---
 
@@ -279,6 +279,7 @@ Bad user rule `(a+)+$` on 29 characters: PCRE2 stops at the match limit in 0.45 
   "host": "192.168.1.50",
   "port": 22,
   "user": "root",
+  "auth": "key | password",
   "identityFile": "~/.ssh/id_ed25519",
   "savePassword": true,
   "highlight": ["default", "cb2-logs"],
@@ -294,9 +295,11 @@ Bad user rule `(a+)+$` on 29 characters: PCRE2 stops at the match limit in 0.45 
 ```
 
 User reference: `docs/profiles.md`. All fields are implemented: the base set in M4 PR 1, `wtTab.color`
-in M5, and `autoReconnect`, `log`, `screenTimestamps` and `onConnect` in M6. An `auth` field was dropped: the
-OpenSSH order (agent, keys, keyboard-interactive, password) covers it. The planned `algorithms`
-object became one `legacyAlgorithms` switch.
+in M5, `autoReconnect`, `log`, `screenTimestamps` and `onConnect` in M6, and `auth` in M7. A general
+`auth` field was dropped in M4 because the OpenSSH order (agent, keys, keyboard-interactive, password)
+covers it; M7 brought back a narrower one (`key` or `password`, D12) for the dialog and for switches
+that refuse a login after too many key attempts. The planned `algorithms` object became one
+`legacyAlgorithms` switch.
 
 `hostKeyPolicy: warn-on-change` is for lab devices whose host key changes after every reflash;
 default stays `strict`.
@@ -381,7 +384,8 @@ New WT tab (profile "WinSSH")
 **Win32 profile dialog** — only for creating/editing profiles (many fields):
 
 - Fields: name, host, port, user, identity file (with Browse…), "Save password" checkbox +
-  password field, highlight rule sets, keepalive, auto-reconnect, host-key policy.
+  password field, highlight rule sets, keepalive, auto-reconnect, host-key policy. (Original
+  design; the 1.0 layout is in M7: Name, Profile ID, Host/Port, Username/Keepalive, Sign in with.)
 - Buttons: **Connect** (no save), **Save**, **Save & Connect**. Enter = Save & Connect, Esc = Cancel.
 - Fully keyboard-driven (Tab order, mnemonics).
 - `Ctrl+E` on a profile and `Ctrl+S` on a recent entry open the same dialog, pre-filled. (Plain letters
@@ -730,8 +734,20 @@ loaded (without Windows Terminal it runs `WinSSH.exe` directly). The offer no lo
 
 - [x] Independent docs review: docs fixed to match the code (this section, README, profiles.md,
       highlight-rules.md, `--help`).
-- [ ] Independent code review: fixes picked from its findings before tagging 1.0.0.
+- [x] Independent code review: bugs and hardening fixed before tagging 1.0.0 (#23). Left for
+      later: a possible false "host key changed" for the same host on another port, `channel_write`
+      returning 0 on a large paste (both need a real server), and refactoring (duplicated helpers,
+      the long `RunAttempt`).
 - [x] Demo GIF in the README.
+- [x] Profile dialog, new layout: **Name** first; **Profile ID** under it follows the name for new
+      profiles until edited (tooltip: used as `winssh <ID>`); **Host**/**Port**;
+      **Username**/**Keepalive (s)** (tooltip: what `0` means); **Sign in with** Key or agent /
+      Password, showing either **Key file** or **Password** with **Save password** under it.
+      Placeholders: `e.g. Raspberry Pi`, `from the name`, `e.g. 192.168.1.123`, `e.g. root`.
+      New profile field `auth` (`key` default; `password` skips keys and the agent) and `--auth`
+      (D12). Profiles with a saved password and no key file open as Password. Tests: 139 unit tests;
+      e2e on CB2 incl. `--auth password` asking for a password although `root` has a key. Manual
+      test of the dialog (2026-11-30).
 - Not tested yet, kept as known gaps for 1.0: a network switch with legacy algorithms,
   keyboard-interactive and passphrase-protected keys against real servers (M1).
 - After 1.0: features only when daily use asks for them (backlog, section 8).
@@ -776,3 +792,4 @@ loaded (without Windows Terminal it runs `WinSSH.exe` directly). The offer no lo
 | D9 | Branching | `feature/*` → `develop` via PR; `develop` → `main` at release (see 10.1) | 2026-11-26 |
 | D10 | Versioning | From the release tag (`vX.Y.Z[-rcN]`), passed to CMake by CI; no bump commits | 2026-11-26 |
 | D11 | Tagging | `scripts/tag.ps1`: next version from Conventional Commits (or `-Bump`/`-Version`), `-Rc`, `-DryRun`; local or via `tag.yml` dispatch, which calls `release.yml` | 2026-11-26 |
+| D12 | Sign-in mode | Profile `auth`: `key` (default, OpenSSH order) or `password` (no keys, no agent); the dialog shows only the chosen mode's fields | 2026-11-30 |

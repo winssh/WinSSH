@@ -61,6 +61,7 @@ struct Options
     std::optional<int> keepAliveSec;      // --keepalive <sec>
     std::optional<std::string> hostKeyPolicy; // --host-key-policy strict|accept-new|warn-on-change
     bool legacyAlgorithms = false;        // --legacy-algorithms
+    std::optional<std::string> auth;      // --auth key|password
     std::optional<bool> reconnect;        // --reconnect / --no-reconnect
     std::optional<bool> log;              // --log / --no-log (session log to a file)
     bool screenTimestamps = false;        // --timestamps: time at the start of each line on screen

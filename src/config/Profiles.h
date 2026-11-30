@@ -20,6 +20,17 @@ enum class HostKeyPolicy
 std::string ToString(HostKeyPolicy policy);
 std::optional<HostKeyPolicy> ParseHostKeyPolicy(std::string_view text);
 
+// How to sign in. Key: agent and key files first, then a password if the server asks (OpenSSH's
+// order). Password: skip keys and the agent (old switches refuse after too many key attempts).
+enum class AuthMode
+{
+    Key,
+    Password,
+};
+
+std::string ToString(AuthMode mode);
+std::optional<AuthMode> ParseAuthMode(std::string_view text);
+
 struct Profile
 {
     std::string id;   // what you type: winssh <id>
@@ -28,6 +39,7 @@ struct Profile
     int port = 22;
     std::string user;
     std::string identityFile;
+    AuthMode auth = AuthMode::Key;      // "auth": "key" | "password"
     bool savePassword = false;          // password kept in Windows Credential Manager
     std::vector<std::string> highlight; // rule sets; empty = "default"
     int keepAliveSec = 0;               // 0 = off

@@ -224,7 +224,7 @@ AuthResult Authenticate(LIBSSH2_SESSION *s, const AuthOptions &o, const Prompter
     }
     r.serverMethods = list;
 
-    if (Offers(r.serverMethods, "publickey"))
+    if (o.usePublicKey && Offers(r.serverMethods, "publickey"))
     {
         if (o.useAgent && TryAgent(s, o.user))
         {

@@ -271,8 +271,9 @@ Attempt RunAttempt(SessionContext &ctx)
     ssh::AuthOptions auth;
     auth.user = ctx.user;
     auth.host = host;
+    auth.usePublicKey = plan.auth == config::AuthMode::Key;
     auth.identityFile = plan.identityFile;
-    if (auth.identityFile.empty())
+    if (auth.usePublicKey && auth.identityFile.empty())
         auth.keyFiles = ssh::DefaultKeyFiles();
     auth.storedPassword = stored ? &*stored : nullptr;
     auto result = ssh::Authenticate(
