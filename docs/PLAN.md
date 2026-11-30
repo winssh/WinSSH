@@ -460,7 +460,8 @@ Each milestone ends with something runnable.
       keyboard-interactive and passphrase keys are implemented but not yet tested against a server.
 - [x] Host-key check against `known_hosts` (same key type only; unparsable lines skipped), first-connect
       prompt with SHA256 fingerprint, accepted key appended as one line, mismatch refused with a warning.
-      First-connect prompt not yet tested end to end (both test hosts are already known).
+      First-connect prompt tested end to end in M6 (`hostkey-first.txt`, CB2's new address): wrong
+      answer asked again, `yes` appends an `ssh-ed25519` line that `ssh.exe` then accepts without a prompt.
 - [x] PTY + shell, raw console input, resize → `window-change`, UTF-8 (no split characters on output).
 - [x] Clean exit, remote exit code (255 on connection/auth errors), console mode restored; Ctrl+C while
       connecting or at a prompt stops cleanly instead of killing the process.
@@ -622,11 +623,64 @@ main thread (boost::asio io_context)                 input thread
       run by CTest as `tag-version-rules`. Local dry runs: `main` (only the initial commit) → `v0.0.1`;
       a commit not on `main` is refused; `develop`'s commits would give `v0.1.0` / `v0.1.0-rc1`.
       Not yet run on GitHub: `tag.yml` (works once it is on `main`).
+- [x] Follow-up after the first release: a dry run reports the CI state (with a warning) instead of
+      stopping; only creating a tag refuses non-green CI. CI runs are grouped by name
+      ("Build and test (2 runs): in progress", `Get-CiSummary`, unit tested). Errors are one line
+      (`tag.ps1: ...`, exit 1) instead of PowerShell's error record.
+
+### First release log
+
+| Tag | Date | Result |
+|---|---|---|
+| `v0.1.0-rc1` | 2026-11-27 | Failed at Configure: PowerShell split the unquoted `-DWINSSH_VERSION=0.1.0-rc1` at the first `.`. Fixed in #11. No release. |
+| `v0.1.0-rc2` | 2026-11-27 | Failed at Package: #11 broke `package.ps1` (quotes inside a double-quoted string). Running the whole step locally then showed `SHA256SUMS.txt` was never written (`Get-ChildItem -Exclude`). Fixed in #12. No release. |
+| `v0.1.0-rc3` | 2026-11-27 | **Published** (pre-release): installer, portable zip, `SHA256SUMS.txt`. |
+
+Lessons:
+- Test release steps in **PowerShell, exactly as the workflow runs them**. Local packaging was run
+  from Git Bash, which does not split arguments, so the rc1 bug only showed on the runner.
+- After a fix, re-run the whole failing step, not only the changed line (rc2).
+- `powershell-scripts-parse` (CTest) now parses every `.ps1`/`.psm1`, so syntax errors fail CI on the PR.
+- Failed rc tags are kept (no tag deletion); the next rc number is free.
 
 ### M6 — Lab-work extras
 
-- [ ] Keepalive + auto-reconnect with backoff.
-- [ ] Session logging (+ hotkey), timestamp prefix.
+- [x] Auto-reconnect (PR M6-1): `autoReconnect` profile field (was kept as an unknown field since M4),
+      `--reconnect` / `--no-reconnect`, dialog checkbox. `RunConnectPlan` is a loop over `RunAttempt`:
+      connect/handshake errors, a dropped connection, a channel that does not close cleanly, or a shell
+      ended by a signal → wait 1, 2, 4, 8, 10… s (`Enter` now, `Esc`/`q`/`Ctrl+C` stop, exit 255) and
+      try again, also for the first connection. Never retried: normal exit (shell's code), `Ctrl+] x`,
+      login failure, host-key failure. After a drop the terminal is reset (alternate screen, cursor,
+      mouse modes) and the highlighter state is cleared. `Ctrl+] r` reconnects on request (also without
+      auto-reconnect). Keepalive defaults to 15 s for reconnecting sessions so half-open connections
+      are noticed. Tests: 104 unit tests; e2e `reconnect-stop.txt` (unreachable host, backoff to attempt 3,
+      Esc → 255) passes; without `--reconnect` an unreachable host still exits 255 at once.
+      `reconnect.txt` passes on CB2 (now 10.0.0.115): `kill -9 $PPID` while `less` was used → terminal
+      leaves the alternate screen, reconnects, highlighting works, `Ctrl+] i` shows "reconnect 1",
+      `Ctrl+] r` reconnects, `exit 6` → exit code 6 (found and fixed: the reconnect number was off by one).
+      All 9 e2e scripts pass on CB2. e2e scripts now use `${TARGET}` / `${HOST}` placeholders (run.ps1).
+      Manual test in Windows Terminal (reboot of CB2) found a display bug, fixed: after a drop at the
+      prompt the "[winssh] connection to ..." line appeared at the top of the screen and the new session
+      overwrote older lines. Cause: the reset always sent "leave alternate screen" (`?1049l`), which also
+      restores the cursor saved on entering it; now sent only when the session was in the alternate
+      screen (tracked by the highlighter, or by `Bridge` itself with `--no-highlight`). `reconnect.txt`
+      now drops once inside `less` (expects `?1049l` from WinSSH) and twice at the prompt (rejects it,
+      new conpty-run commands `mark` / `reject-raw`).
+      Manual re-test (2026-11-27): CB2 rebooted during a session → the message appears under the last
+      line, the session reconnects and continues below it.
+- [x] Session log and timestamps (PR M6-2): `Ctrl+] l` / `--log` / profile `"log": { "enabled", "timestamps" }`
+      / dialog checkbox → `%LOCALAPPDATA%\WinSSH\logs\<profile or host>-YYYYMMDD-HHMMSS.log`
+      (`WINSSH_LOG_DIR` for tests). Server output only, plain text (`log/LineAssembler`: escape sequences
+      dropped, lone CR redraws, backspace, alternate screen not logged but marked), a time per line, drop
+      and reconnect markers, header and footer, flushed on every write. `Ctrl+] t` / `--timestamps`:
+      gray time at the start of each line on screen (`log/ScreenTimestamper`, keeps the server's colors,
+      paused in full-screen apps); it also replaces Bridge's own alternate-screen tracker.
+      Two separate settings, both in the dialog and the profile: timestamps on screen (default off,
+      `screenTimestamps`, `--timestamps`, `Ctrl+] t`) and in the log file (default on,
+      `log.timestamps`, `--log-no-timestamps`).
+      Tests: 118 unit tests; e2e `session-log.txt` on CB2 (plain colored text, on-screen time, drop +
+      reconnect markers, `Ctrl+] i`, nothing after `Ctrl+] l`, no ESC in the file) via new conpty-run
+      `expect-file` / `reject-file`; reconnect, picker and the other scripts still pass.
 - [ ] Send-on-connect commands.
 - [ ] Then pick from backlog (section 8).
 

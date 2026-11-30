@@ -6,6 +6,7 @@
 #include "console/OutputWriter.h"
 #include "highlight/Highlighter.h"
 #include "ssh/Session.h"
+#include "util/Utf8.h"
 
 #include <boost/asio/post.hpp>
 
@@ -91,9 +92,21 @@ void Bridge::Execute(Command command)
         WriteLocal(std::string("highlighting ") + (highlighter_->Enabled() ? "on" : "off") + "\r\n");
         break;
     case Command::Info:
-        WriteLocal(info_ + "Highlighting: " +
-                   (highlighter_ && highlighter_->Enabled() ? "on" : "off") +
-                   (highlighter_ && highlighter_->InAltScreen() ? " (paused: full-screen app)" : "") + "\r\n");
+        WriteLocal(info_ + "Highlighting: " + (highlighter_ && highlighter_->Enabled() ? "on" : "off") +
+                   (highlighter_ && highlighter_->InAltScreen() ? " (paused: full-screen app)" : "") + "\r\n" +
+                   "Log: " + (log_ && log_->IsOn() ? util::WideToUtf8(log_->Path().wstring()) : std::string("off")) +
+                   "\r\n" + "Timestamps on screen: " + (stamper_->Enabled() ? "on" : "off") + "\r\n");
+        break;
+    case Command::ToggleLog:
+        ToggleLog();
+        break;
+    case Command::ToggleTimestamps:
+        stamper_->SetEnabled(!stamper_->Enabled());
+        WriteLocal(std::string("timestamps on screen ") + (stamper_->Enabled() ? "on" : "off") + "\r\n");
+        break;
+    case Command::Reconnect:
+        reconnectRequested_ = true;
+        Finish(false, "reconnect requested (Ctrl+] r)");
         break;
     case Command::Exit:
         userExit_ = true;
@@ -105,14 +118,46 @@ void Bridge::Execute(Command command)
     }
 }
 
-void Bridge::WriteRemote(std::string_view bytes)
+void Bridge::ToggleLog()
 {
-    if (!highlighter_)
+    if (!log_)
     {
-        output_.Write(bytes);
+        WriteLocal("session log is not available here\r\n");
         return;
     }
-    output_.Write(highlighter_->Process(bytes));
+    if (log_->IsOn())
+    {
+        const std::string path = util::WideToUtf8(log_->Path().wstring());
+        log_->Stop();
+        WriteLocal("log closed: " + path + "\r\n");
+        return;
+    }
+    std::string error;
+    if (!log_->Start(&error))
+    {
+        WriteLocal("cannot start the log: " + error + "\r\n");
+        return;
+    }
+    WriteLocal("logging the server's output to " + util::WideToUtf8(log_->Path().wstring()) +
+               "\r\n  (only what the server sends is logged; anything it echoes back, like typed text, is included)\r\n");
+}
+
+bool Bridge::InAltScreen() const
+{
+    // The timestamper sees every byte that reaches the screen, with or without highlighting.
+    return stamper_->InAltScreen();
+}
+
+void Bridge::WriteRemote(std::string_view bytes)
+{
+    if (log_)
+        log_->Write(bytes); // the server's own bytes, before our colors
+    if (!highlighter_)
+    {
+        output_.Write(stamper_->Process(bytes));
+        return;
+    }
+    output_.Write(stamper_->Process(highlighter_->Process(bytes)));
     if (highlighter_->HasPending())
     {
         // Show a held-back partial line (e.g. a prompt) if no more output comes soon.
@@ -171,7 +216,7 @@ void Bridge::ReloadRules()
 void Bridge::FlushHighlighter()
 {
     if (highlighter_ && highlighter_->HasPending())
-        output_.Write(highlighter_->Flush());
+        output_.Write(stamper_->Process(highlighter_->Flush()));
 }
 
 void Bridge::WriteLocal(const std::string &text)

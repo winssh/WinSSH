@@ -46,6 +46,8 @@ bld/
 [Oo]ut/
 [Ll]og/
 [Ll]ogs/
+# Source folder, not build logs
+!src/log/
 
 # Build results on 'Bin' directories
 **/[Bb]in/*

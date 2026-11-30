@@ -3,6 +3,7 @@
 
 #include "app/EscapeKeys.h"
 #include "console/Console.h"
+#include "log/SessionLog.h"
 
 #include <boost/asio/executor_work_guard.hpp>
 #include <boost/asio/io_context.hpp>
@@ -53,6 +54,15 @@ public:
 
     const std::string &Error() const { return error_; }
     bool UserExited() const { return userExit_; }
+    // The user pressed Ctrl+] r: drop this connection and connect again.
+    bool ReconnectRequested() const { return reconnectRequested_; }
+    // True while the remote side is in the alternate screen (vim, less, htop), also without highlighting.
+    bool InAltScreen() const;
+
+    // Session log (Ctrl+] l) and on-screen timestamps (Ctrl+] t), owned by the caller so they live
+    // across reconnects. Without SetTimestamper the bridge uses its own (off).
+    void SetSessionLog(log::SessionLog *sessionLog) { log_ = sessionLog; }
+    void SetTimestamper(log::ScreenTimestamper *stamper) { stamper_ = stamper ? stamper : &ownStamper_; }
 
     // Sends an SSH keepalive every `seconds` (0 = off). Call before Run().
     void SetKeepAlive(int seconds) { keepAliveSec_ = seconds; }
@@ -71,6 +81,7 @@ private:
     void WriteRemote(std::string_view bytes);
     void WriteLocal(const std::string &text);
     void FlushHighlighter();
+    void ToggleLog();
     void ScheduleRulesCheck();
     void ScheduleKeepAlive(int seconds);
     void ReloadRules();
@@ -80,6 +91,10 @@ private:
     LIBSSH2_CHANNEL *channel_;
     console::OutputWriter &output_;
     highlight::Highlighter *highlighter_;
+    // Last step before the screen: timestamps (when on); also tracks the alternate screen.
+    log::ScreenTimestamper ownStamper_;
+    log::ScreenTimestamper *stamper_ = &ownStamper_;
+    log::SessionLog *log_ = nullptr;
     RulesSource *rules_;
     std::string info_;
     EscapeKeys escape_;
@@ -96,6 +111,7 @@ private:
     bool done_ = false;
     bool ok_ = false;
     bool userExit_ = false;
+    bool reconnectRequested_ = false;
     std::string error_;
 };
 

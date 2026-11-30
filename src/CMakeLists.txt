@@ -10,6 +10,8 @@ add_library(winssh_core STATIC
     app/EscapeKeys.h
     app/PickerFlow.cpp
     app/PickerFlow.h
+    app/Reconnect.cpp
+    app/Reconnect.h
     app/ProfileCommands.cpp
     app/ProfileCommands.h
     app/RulesCommands.cpp
@@ -38,6 +40,10 @@ add_library(winssh_core STATIC
     highlight/Rules.h
     highlight/VtScanner.cpp
     highlight/VtScanner.h
+    log/LogText.cpp
+    log/LogText.h
+    log/SessionLog.cpp
+    log/SessionLog.h
     picker/PickerLoop.cpp
     picker/PickerLoop.h
     picker/PickerModel.cpp
