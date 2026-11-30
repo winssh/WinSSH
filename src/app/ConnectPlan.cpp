@@ -22,6 +22,7 @@ ConnectPlan ResolveConnect(const cli::Options &o, const std::vector<config::Prof
         plan.keepAliveSec = p->keepAliveSec;
         plan.hostKeyPolicy = p->hostKeyPolicy;
         plan.legacyAlgorithms = p->legacyAlgorithms;
+        plan.auth = p->auth;
         plan.savePassword = p->savePassword;
         plan.reconnect = p->autoReconnect;
         plan.logEnabled = p->logEnabled;
@@ -51,6 +52,8 @@ ConnectPlan ResolveConnect(const cli::Options &o, const std::vector<config::Prof
         plan.hostKeyPolicy = config::ParseHostKeyPolicy(*o.hostKeyPolicy).value_or(config::HostKeyPolicy::Strict);
     if (o.legacyAlgorithms)
         plan.legacyAlgorithms = true;
+    if (o.auth)
+        plan.auth = config::ParseAuthMode(*o.auth).value_or(config::AuthMode::Key);
     if (o.reconnect)
         plan.reconnect = *o.reconnect;
     if (o.log)
@@ -94,6 +97,8 @@ config::Profile ProfileFromOptions(const cli::Options &o, const config::Profile 
         p.hostKeyPolicy = config::ParseHostKeyPolicy(*o.hostKeyPolicy).value_or(config::HostKeyPolicy::Strict);
     if (o.legacyAlgorithms)
         p.legacyAlgorithms = true;
+    if (o.auth)
+        p.auth = config::ParseAuthMode(*o.auth).value_or(config::AuthMode::Key);
     if (o.savePassword)
         p.savePassword = true;
     if (o.reconnect)

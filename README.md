@@ -25,6 +25,7 @@ winssh [options] <profile>
   --no-highlight          Turn off keyword highlighting
   --keepalive <sec>       Send a keepalive every <sec> seconds (0 = off)
   --host-key-policy <p>   strict (default), accept-new, or warn-on-change
+  --auth <mode>           key (default) or password (skip keys and the agent)
   --legacy-algorithms     Also offer ssh-rsa/ssh-dss, SHA-1 kex, CBC (old devices)
   --reconnect             Reconnect when the connection drops (device reboot); --no-reconnect
   --log                   Log the session to %LOCALAPPDATA%\WinSSH\logs; --no-log

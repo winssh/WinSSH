@@ -45,9 +45,23 @@ is **Save & Connect**, `Esc` cancels.
 
 - **Connect** uses the values once without saving them (a password typed here is used once).
 - **Save** stores the profile and goes back to the picker.
-- **Save password** keeps the typed password in Windows Credential Manager. Leave the password field
+- **Name** is what the picker and the tab title show.
+- **Profile ID** is what you type on the command line (`winssh Raspberry-Pi`); hover over it for
+  help. For a new profile it follows the name (or the host, while the name is empty), so
+  `Raspberry Pi` gives `Raspberry-Pi`, until you type your own. Editing a profile keeps its ID when
+  you change the name, so commands, Windows Terminal entries and saved passwords keep working.
+- **Username** empty means your Windows user name. **Keepalive (s)** sits next to it; hover over it
+  for what `0` means.
+- **Sign in with** picks one way:
+  - **Key or agent** shows **Key file** (empty: your default keys `~/.ssh/id_*` and the SSH agent).
+    If the server does not accept a key, WinSSH asks for a password; it is not saved.
+  - **Password** skips keys and the agent, and shows **Password** with **Save password** under it.
+    Use it for switches and routers that refuse a login after too many key attempts.
+- **Save password** keeps the password in Windows Credential Manager. Leave the password field
   empty to keep a password that is already saved; untick the box to remove it.
-- Leaving **Profile ID** empty and typing a host fills in an ID from the host name.
+- Only the chosen way is saved: switching to **Key or agent** removes a saved password, and
+  switching to **Password** clears the key file.
+- A profile from before 1.0 that has a saved password and no key file opens as **Password**.
 
 ## Commands
 
@@ -86,7 +100,6 @@ profile dialog (`Ctrl+E`) or in `profiles.json`.
       "port": 22,
       "user": "root",
       "identityFile": "~/.ssh/lab_ed25519",
-      "savePassword": true,
       "highlight": ["default", "journal"],
       "keepAliveSec": 30,
       "hostKeyPolicy": "warn-on-change",
@@ -108,6 +121,7 @@ profile dialog (`Ctrl+E`) or in `profiles.json`.
 | `host` | required | Host name or IP address |
 | `port` | `22` | |
 | `user` | your Windows user name | |
+| `auth` | `key` | `key`: agent and key files first, then a password if the server asks. `password`: skip keys and the agent (`--auth password`) |
 | `identityFile` | `~/.ssh/id_ed25519`, `id_ecdsa`, `id_rsa` | Private key file (`~` = your profile folder) |
 | `savePassword` | `false` | Keep the password in Windows Credential Manager (see below) |
 | `highlight` | `["default"]` | Highlight rule sets ([highlight-rules.md](highlight-rules.md)) |
@@ -208,13 +222,15 @@ winssh --no-on-connect cb2                                           # without t
 With `savePassword: true` (or `--save-password`):
 
 1. The first time password or keyboard-interactive login works, the typed password is saved in
-   Windows Credential Manager as `WinSSH:<profile-id>`. It is never written to a file.
+   Windows Credential Manager as `WinSSH:<profile-id>`. It is never written to a file. When the
+   server asks for two hidden answers (a password and a verification code), nothing is saved.
 2. Next time WinSSH tries the saved password first. If the server rejects it (the password changed),
    WinSSH asks again and saves the new one.
 3. `winssh --delete <id>` removes it. You can also remove it in Control Panel → Credential Manager →
    Windows Credentials.
 
-Key and agent login are always tried before a password.
+With `"auth": "key"` (the default), key and agent login are tried before a password. With
+`"auth": "password"` they are skipped.
 
 ## Host key policy
 

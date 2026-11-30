@@ -145,6 +145,8 @@ int RunListProfiles()
             notes += "  host key: " + config::ToString(p.hostKeyPolicy);
         if (p.legacyAlgorithms)
             notes += "  legacy algorithms";
+        if (p.auth == config::AuthMode::Password)
+            notes += "  password only";
         if (p.keepAliveSec > 0)
             notes += "  keepalive " + std::to_string(p.keepAliveSec) + "s";
         Out("  " + Pad(p.id, 18) + Pad(Address(p.user, p.host, p.port), 28) +
