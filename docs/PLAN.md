@@ -430,6 +430,19 @@ Most useful for embedded / lab work first:
 8. **Search/filter mode** (pause output and show only lines matching a rule).
 9. Shared core library with WinSerial; maybe WinSerial later reads the same `highlight.json`.
 
+Editing highlight rules (today: `highlight.json` by hand, reloaded while a session is open, with
+`--init-rules`, `--check-rules` and `--test-rules`):
+
+10. **"Edit rules…" button** next to **Highlight sets** in the profile dialog: opens `highlight.json`
+    in the default editor, after creating the starter file if there is none.
+11. **Pick rule sets** in the profile dialog from a checkbox list read from `highlight.json` (plus
+    `default`), instead of typing names; no more typos such as `journl`.
+12. **`Ctrl+]` `e` in a session**: opens `highlight.json` in the editor while the log is running;
+    saving it recolors the output at once, without reconnecting.
+
+A full Win32 rule editor (sets, rules, colors, preview) is left out until editing the JSON proves to
+be a real problem.
+
 ---
 
 ## 9. Security checklist
