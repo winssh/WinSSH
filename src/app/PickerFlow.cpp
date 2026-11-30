@@ -63,7 +63,8 @@ std::string SaveFromForm(picker::ProfileForm &form, std::vector<config::Profile>
     const std::string wtError = wt::SyncIfInstalled(profiles);
 
     std::string note;
-    const bool renamed = !form.originalId.empty() && form.originalId != saved.id;
+    // Credential Manager target names are not case-sensitive: "CB2" -> "cb2" is the same entry.
+    const bool renamed = !form.originalId.empty() && !config::SameProfileId(form.originalId, saved.id);
     if (!saved.savePassword)
     {
         vault.Remove(form.originalId.empty() ? saved.id : form.originalId);
@@ -73,20 +74,26 @@ std::string SaveFromForm(picker::ProfileForm &form, std::vector<config::Profile>
     else if (!form.password.empty())
     {
         if (vault.Save(saved.id, saved.user, form.password, &error))
+        {
             note = ", password saved";
+            if (renamed)
+                vault.Remove(form.originalId);
+        }
         else
+        {
             note = ", password NOT saved (" + error + ")";
-        if (renamed)
-            vault.Remove(form.originalId);
+        }
     }
     else if (renamed)
     {
         // Keep the saved password under the new id.
         if (auto old = vault.Load(form.originalId))
         {
-            vault.Save(saved.id, saved.user, *old);
+            if (vault.Save(saved.id, saved.user, *old, &error))
+                vault.Remove(form.originalId);
+            else
+                note = ", saved password NOT moved (" + error + ")";
             vault::Wipe(*old);
-            vault.Remove(form.originalId);
         }
     }
     if (!wtError.empty())

@@ -37,13 +37,11 @@ BOOL WINAPI CtrlHandler(DWORD type)
     // Handle Ctrl+C / Ctrl+Break; let close/logoff/shutdown use the default handling.
     if (type != CTRL_C_EVENT && type != CTRL_BREAK_EVENT)
         return FALSE;
-    std::function<void()> handler;
-    {
-        std::lock_guard<std::mutex> lock(g_interruptMutex);
-        handler = g_interrupt;
-    }
-    if (handler)
-        handler();
+    // Called under the lock, so SetInterruptHandler(nullptr) waits until a running handler is done
+    // and the objects it refers to (io_context, socket) can be destroyed safely afterwards.
+    std::lock_guard<std::mutex> lock(g_interruptMutex);
+    if (g_interrupt)
+        g_interrupt();
     return TRUE;
 }
 
@@ -145,6 +143,23 @@ std::optional<std::string> ReadLine(std::string_view prompt, bool echo)
     std::wstring line;
     bool complete = false;
     wchar_t buf[256];
+    // A hidden answer is a password: reserve so it is not copied by a reallocation, and wipe the
+    // buffers when done (the caller wipes the returned copy).
+    line.reserve(1024);
+    struct Wiper
+    {
+        bool active;
+        std::wstring &line;
+        wchar_t (&buf)[256];
+        ~Wiper()
+        {
+            if (!active)
+                return;
+            line.resize(line.capacity()); // also the bytes past the current end
+            ::SecureZeroMemory(line.data(), line.size() * sizeof(wchar_t));
+            ::SecureZeroMemory(buf, sizeof(buf));
+        }
+    } wiper{!echo, line, buf};
     for (;;)
     {
         DWORD read = 0;

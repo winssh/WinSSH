@@ -1,5 +1,6 @@
 #include "ssh/KnownHosts.h"
 
+#include "util/Base64.h"
 #include "util/Paths.h"
 #include "util/Utf8.h"
 
@@ -45,26 +46,56 @@ fs::path ToPath(const std::string &utf8)
     return fs::path(util::Utf8ToWide(utf8));
 }
 
-// Loads entries line by line; returns the number of lines that could not be parsed.
-int LoadLines(LIBSSH2_KNOWNHOSTS *nh, const std::string &path)
+// Loads entries line by line into `nh` (lines libssh2 cannot parse are skipped). Returns false when
+// the file exists but cannot be read: treating it as empty would accept any key as new.
+bool LoadLines(LIBSSH2_KNOWNHOSTS *nh, const std::string &path, std::string *text)
 {
-    std::ifstream in(ToPath(path), std::ios::binary);
-    int skipped = 0;
+    const fs::path p = ToPath(path);
+    std::ifstream in(p, std::ios::binary);
+    if (!in)
+    {
+        std::error_code ec;
+        return !fs::exists(p, ec) && !ec;
+    }
+    std::ostringstream ss;
+    ss << in.rdbuf();
+    if (in.bad())
+        return false;
+    *text = ss.str();
+    std::istringstream lines(*text);
     std::string line;
-    while (std::getline(in, line))
+    while (std::getline(lines, line))
     {
         if (!line.empty() && line.back() == '\r')
             line.pop_back();
         const auto first = line.find_first_not_of(" \t");
         if (first == std::string::npos || line[first] == '#')
             continue;
-        if (libssh2_knownhost_readline(nh, line.c_str(), line.size(), LIBSSH2_KNOWNHOST_FILE_OPENSSH) != 0)
-            ++skipped;
+        libssh2_knownhost_readline(nh, line.c_str(), line.size(), LIBSSH2_KNOWNHOST_FILE_OPENSSH);
     }
-    return skipped;
+    return true;
 }
 
 } // namespace
+
+bool IsRevokedKey(const std::string &knownHostsText, const std::string &keyBase64)
+{
+    std::istringstream lines(knownHostsText);
+    std::string line;
+    while (std::getline(lines, line))
+    {
+        // "@revoked <hosts> <key type> <base64 key> [comment]": the key is refused for every host.
+        std::istringstream fields(line);
+        std::string marker, hosts, type, key;
+        if (!(fields >> marker >> hosts >> type >> key) || marker != "@revoked")
+            continue;
+        while (!key.empty() && key.back() == '=')
+            key.pop_back();
+        if (key == keyBase64)
+            return true;
+    }
+    return false;
+}
 
 std::string DefaultKnownHostsPath()
 {
@@ -94,7 +125,17 @@ HostKeyCheck CheckKnownHost(LIBSSH2_SESSION *session, const std::string &host, i
         result.error = "cannot initialise known_hosts";
         return result;
     }
-    LoadLines(nh.get(), path);
+    std::string text;
+    if (!LoadLines(nh.get(), path, &text))
+    {
+        result.error = "cannot read " + path;
+        return result;
+    }
+    if (IsRevokedKey(text, util::Base64NoPad(reinterpret_cast<const unsigned char *>(key), keyLen)))
+    {
+        result.error = "the server's host key is marked @revoked in " + path;
+        return result;
+    }
 
     libssh2_knownhost *found = nullptr;
     const int typemask = LIBSSH2_KNOWNHOST_TYPE_PLAIN | LIBSSH2_KNOWNHOST_KEYENC_RAW | KeyTypeMask(keyType);
