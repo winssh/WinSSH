@@ -655,6 +655,13 @@ Found while testing: after uninstalling, Windows Terminal kept its `settings.jso
 WinSSH fragment profiles, so they stayed in the taskbar jump list (even after a reboot). Saving
 Windows Terminal's Settings once removes them; WinSSH still never edits `settings.json` (README note).
 
+Found after v0.2.0: "Open WinSSH in Windows Terminal" at the end of setup opened `cmd.exe` in a tab
+named WinSSH. The installer ran `wt -p "WinSSH"`; a Windows Terminal that was already running had not
+read the new fragment, and found only its `settings.json` stub of that profile, which has no command
+line. The installer now runs `wt -d "%USERPROFILE%" "<app>\WinSSH.exe"`, whatever Windows Terminal has
+loaded (without Windows Terminal it runs `WinSSH.exe` directly). The offer no longer depends on the
+"Windows Terminal menu" task.
+
 ### M6 — Lab-work extras
 
 - [x] Auto-reconnect (PR M6-1): `autoReconnect` profile field (was kept as an unknown field since M4),
