@@ -62,11 +62,16 @@ winssh --delete cb2-lab                                 # also removes its saved
 winssh --import-ssh-config                              # add profiles from ~/.ssh/config
 ```
 
+`journal` is a rule set from the starter file that `winssh --init-rules` creates
+([highlight-rules.md](highlight-rules.md)); only `default` is built in.
+
 A destination without `@`, `:` or `[` that matches a profile id (not case-sensitive) opens the
 profile. Anything else is a host name: `root@cb2-lab` connects to the host `cb2-lab`.
 
-`--save` again with the same id updates the host, port and user, and changes only the options you
-give; other fields stay as they are.
+`--save` again with the same id sets the host and port (22 if you leave it out), sets the user only
+if you give one, and changes only the options you give; other fields stay as they are. Switches such
+as `--save-password` or `--legacy-algorithms` can only be turned on this way; turn them off in the
+profile dialog (`Ctrl+E`) or in `profiles.json`.
 
 ## profiles.json
 
@@ -80,12 +85,13 @@ give; other fields stay as they are.
       "host": "10.0.0.108",
       "port": 22,
       "user": "root",
-      "identityFile": "~/.ssh/fc_ed25519",
+      "identityFile": "~/.ssh/lab_ed25519",
       "savePassword": true,
       "highlight": ["default", "journal"],
       "keepAliveSec": 30,
       "hostKeyPolicy": "warn-on-change",
       "legacyAlgorithms": false,
+      "wtTab": { "color": "#2d7d46" },
       "autoReconnect": true,
       "log": { "enabled": true, "timestamps": true },
       "screenTimestamps": false,
@@ -97,7 +103,7 @@ give; other fields stay as they are.
 
 | Field | Default | Meaning |
 |---|---|---|
-| `id` | required | 1-64 letters, digits, `.`, `_`, `-` |
+| `id` | required | 1-64 letters, digits, `.`, `_`, `-`; not starting with `-` |
 | `name` | `id` | Shown in the tab title and lists |
 | `host` | required | Host name or IP address |
 | `port` | `22` | |
@@ -112,6 +118,7 @@ give; other fields stay as they are.
 | `log` | off | `{ "enabled": true }` logs every session of this profile to a file; `"timestamps": false` leaves out the times in the file (see below) |
 | `screenTimestamps` | `false` | Show the time at the start of each output line on screen (see below) |
 | `onConnect` | none | Commands typed into the shell after connecting and after each reconnect (see below) |
+| `wtTab` | none | `{ "color": "#rrggbb" }`: tab color of this profile's Windows Terminal entry |
 
 Comments are allowed. Fields WinSSH does not know are kept when it rewrites the file. If the file
 has errors, `--save`, `--delete` and `--import-ssh-config` refuse to change it, so nothing is lost.
@@ -127,7 +134,7 @@ WinSSH stays open when the connection drops, for example while a device reboots 
 [winssh] reconnected to root@10.0.0.108
 ```
 
-- Retries wait 1, 2, 4, 8, then 10 s, until the host answers. `Enter` retries now; `Esc`, `q` or
+- Retries wait 1, 2, 4, 8, then 10 s, until the host answers. `Enter` or `r` retries now; `Esc`, `q` or
   `Ctrl+C` stops (exit code 255).
 - It also waits for a host that is not up yet when WinSSH starts.
 - Not retried: a normal `exit` (WinSSH ends with the shell's exit code), `Ctrl+] x`, a failed login,
@@ -135,7 +142,8 @@ WinSSH stays open when the connection drops, for example while a device reboots 
 - A shell killed by a signal (e.g. during shutdown) counts as a drop and is reconnected.
 - If the connection dropped inside vim, less or htop, the terminal is put back to normal first.
 - Reconnecting sessions send a keepalive every 15 s when `keepAliveSec` is not set, so a device that
-  disappears without closing the connection is noticed. `--keepalive 0` turns that off.
+  disappears without closing the connection is noticed. `--keepalive 0` turns that off for one
+  connection (a profile's `"keepAliveSec": 0` means not set, so the 15 s keepalive stays).
 - Without automatic reconnect, `Ctrl+] r` still reconnects once, on request.
 
 ## Session log and timestamps

@@ -45,7 +45,8 @@ The file is JSON. Comments (`//` and `/* */`) are allowed.
 ### Rule sets
 
 - `ruleSets` is an object of named arrays of rules.
-- Sessions use the set `default` unless `--highlight a,b,...` says otherwise.
+- Sessions use the set `default` unless the profile's `highlight` or `--highlight a,b,...` says
+  otherwise (`--highlight` wins).
 - A `default` set in the file **replaces** the built-in one. Other names are added.
 - With several sets, their rules are joined in the order given on the command line.
 
