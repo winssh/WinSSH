@@ -60,10 +60,11 @@ if (-not $SkipInstaller) {
 }
 
 # Checksums of this version's files (sha256sum format: "<hash>  <name>").
+# LF line endings: with CRLF, "sha256sum -c" reads the CR as part of the file name and fails.
 $sums = Join-Path $dist "SHA256SUMS.txt"
 $files = @(Get-ChildItem -Path $dist -File | Where-Object { $_.Name -like "WinSSH-*-$Version.*" } | Sort-Object Name)
 if ($files.Count -eq 0) { throw "No packages for $Version in $dist" }
-$files | ForEach-Object { "$((Get-FileHash -Algorithm SHA256 -Path $_.FullName).Hash.ToLower())  $($_.Name)" } |
-    Set-Content -Path $sums -Encoding ascii
+$lines = $files | ForEach-Object { "$((Get-FileHash -Algorithm SHA256 -Path $_.FullName).Hash.ToLower())  $($_.Name)" }
+[System.IO.File]::WriteAllText($sums, (($lines -join "`n") + "`n"), [System.Text.Encoding]::ASCII)
 Write-Host "Created $sums"
 Get-Content $sums | ForEach-Object { Write-Host "  $_" }

@@ -4,8 +4,9 @@
 
 **SSH terminal for Windows, built to run as a Windows Terminal tab, with keyword highlighting you can configure.**
 
-> Status: early development (milestone M5). Interactive SSH sessions, keyword highlighting with
-> custom rules, profiles, the connection picker, Windows Terminal integration and an installer.
+> Status: early development (milestone M6). Interactive SSH sessions, keyword highlighting with
+> custom rules, profiles, the connection picker, Windows Terminal integration, an installer,
+> automatic reconnect and session logs.
 > See [docs/PLAN.md](docs/PLAN.md) for goals, design and milestones.
 
 ## Usage
@@ -106,6 +107,10 @@ your profiles automatically (add, rename, delete). WinSSH writes a
 [JSON fragment](https://learn.microsoft.com/windows/terminal/json-fragment-extensions) and never
 edits Windows Terminal's `settings.json`. Set `"wtTab": { "color": "#2d7d46" }` in a profile to
 color its tab.
+
+> **Note:** after uninstalling (or `--wt-uninstall`, or deleting a profile), the WinSSH entries can stay
+> in the taskbar jump list (right-click on Windows Terminal), even after a reboot. Open Windows
+> Terminal's Settings and click **Save** without changing anything; that removes them.
 
 ## Development
 
