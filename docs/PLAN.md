@@ -643,6 +643,18 @@ Lessons:
 - `powershell-scripts-parse` (CTest) now parses every `.ps1`/`.psm1`, so syntax errors fail CI on the PR.
 - Failed rc tags are kept (no tag deletion); the next rc number is free.
 
+### v0.2.0 release log
+
+| Tag | Date | Result |
+|---|---|---|
+| `v0.2.0-rc1` | 2026-11-30 | Published (pre-release): auto-reconnect and session logs (#14, #15 via #16). `SHA256SUMS.txt` had CRLF line endings, so `sha256sum -c` failed (hashes were right). |
+| `v0.2.0-rc2` | 2026-11-30 | Published (pre-release): LF checksums, README note on the jump list (#17). |
+| `v0.2.0` | 2026-11-30 | **Published**, same commit as rc2. Tested by hand on CB2 E13F8. |
+
+Found while testing: after uninstalling, Windows Terminal kept its `settings.json` stubs for the
+WinSSH fragment profiles, so they stayed in the taskbar jump list (even after a reboot). Saving
+Windows Terminal's Settings once removes them; WinSSH still never edits `settings.json` (README note).
+
 ### M6 — Lab-work extras
 
 - [x] Auto-reconnect (PR M6-1): `autoReconnect` profile field (was kept as an unknown field since M4),
@@ -681,7 +693,18 @@ Lessons:
       Tests: 118 unit tests; e2e `session-log.txt` on CB2 (plain colored text, on-screen time, drop +
       reconnect markers, `Ctrl+] i`, nothing after `Ctrl+] l`, no ESC in the file) via new conpty-run
       `expect-file` / `reject-file`; reconnect, picker and the other scripts still pass.
-- [ ] Send-on-connect commands.
+- [x] Send-on-connect commands (PR M6-3): profile `"onConnect": ["..."]` (one line each),
+      `--on-connect <command>` (repeatable, replaces the profile's), `--no-on-connect`, dialog box
+      "Commands after connecting" (one per line; the dialog is now 330 high). `Bridge` types them
+      (each + CR) when the server has been quiet for 300 ms after its first output, at the latest
+      3 s after the shell starts; again after every reconnect. `Ctrl+] i` shows the count.
+      Tests: 123 unit tests; e2e `on-connect.txt` on CB2 (10.0.0.109): typed after the prompt, in
+      order, sent again after `Ctrl+] r`; the other scripts still pass.
+      Found in manual testing: `Ctrl+]` `Ctrl+I` said "unknown command" because Ctrl+I and Ctrl+H were
+      left out of the Ctrl+letter mapping (they share bytes with Tab and Ctrl+Backspace). Now every
+      command key works with or without Ctrl; plain Backspace is `0x7f` in VT input mode, so unaffected.
+      Manual test (2026-11-30, CB2 at 10.0.0.109): dialog box, `Ctrl+]` with and without Ctrl,
+      `journalctl -f` continues after a reboot.
 - [ ] Then pick from backlog (section 8).
 
 ### 10.1 Branching and releases (D9)
