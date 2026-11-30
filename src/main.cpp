@@ -13,6 +13,7 @@
 #include <libssh2.h>
 
 #include <cstdio>
+#include <exception>
 #include <string>
 #include <vector>
 
@@ -30,9 +31,7 @@ void PrintVersion()
     std::printf("libssh2 %s\n", libssh2_version(0));
 }
 
-} // namespace
-
-int wmain(int argc, wchar_t *argv[])
+int Run(int argc, wchar_t *argv[])
 {
     // First thing: the window with focus now is the terminal (used to place the profile dialog).
     winssh::picker::CaptureTerminalWindow();
@@ -95,6 +94,27 @@ int wmain(int argc, wchar_t *argv[])
 
     case winssh::cli::Action::WtUninstall:
         return winssh::app::RunWtUninstall();
+    }
+    return kExitError;
+}
+
+} // namespace
+
+int wmain(int argc, wchar_t *argv[])
+{
+    // Catching here unwinds the stack, so the console mode guards restore the terminal; an uncaught
+    // exception would end the process with the console still in raw mode.
+    try
+    {
+        return Run(argc, argv);
+    }
+    catch (const std::exception &e)
+    {
+        std::fprintf(stderr, "\nwinssh: unexpected error: %s\n", e.what());
+    }
+    catch (...)
+    {
+        std::fprintf(stderr, "\nwinssh: unexpected error\n");
     }
     return kExitError;
 }

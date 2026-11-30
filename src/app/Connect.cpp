@@ -6,6 +6,7 @@
 #include "app/Reconnect.h"
 #include "log/SessionLog.h"
 #include "app/ConnectPlan.h"
+#include "config/JsonFile.h"
 #include "config/Profiles.h"
 #include "vault/PasswordVault.h"
 #include "app/RulesSource.h"
@@ -35,6 +36,9 @@ namespace
 {
 
 using console::PrintError;
+
+constexpr std::chrono::seconds kConnectTimeout{15};
+constexpr std::chrono::milliseconds kUserTeardownTimeout{2000};
 
 std::string LocalUserName()
 {
@@ -236,8 +240,11 @@ Attempt RunAttempt(SessionContext &ctx)
 
     try
     {
-        session.Connect(host, port, std::chrono::seconds(15));
+        session.Connect(host, port, kConnectTimeout);
         sock = static_cast<SOCKET>(session.Socket().native_handle());
+        // Ctrl+C during the name lookup (before the socket existed) is only seen here.
+        if (stoppedByUser())
+            return Finished(kExitConnectionError);
         session.Handshake(plan.legacyAlgorithms);
     }
     catch (const ssh::Error &e)
@@ -310,7 +317,9 @@ Attempt RunAttempt(SessionContext &ctx)
 
     if (ctx.firstConnection)
     {
-        // Remember the connection for the picker and --list.
+        // Remember the connection for the picker and --list. Locked: tabs opened together would
+        // otherwise each load the old list and the last one to save would drop the others' entries.
+        const config::SettingsLock lock;
         auto recent = config::LoadHistory(config::HistoryPath());
         config::RecordRecent(recent, {ctx.user, host, port, plan.profileId, config::NowUtcIso()});
         std::string error;
@@ -355,6 +364,11 @@ Attempt RunAttempt(SessionContext &ctx)
     const bool ended = bridge.Run(input);
     output.Flush();
     ctx.guard.RestoreInput();
+
+    // Ctrl+] x / Ctrl+] r: the user is waiting, often because the device hangs. Do not wait for the
+    // server's answer to the channel close for the full blocking timeout.
+    if (bridge.UserExited() || bridge.ReconnectRequested())
+        session.SetBlockingTimeout(kUserTeardownTimeout);
 
     if (bridge.UserExited())
     {

@@ -7,6 +7,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <climits>
+#include <cstdint>
 #include <ctime>
 #include <set>
 
@@ -21,11 +23,21 @@ const std::set<std::string> kKnownFields = {"id",           "name",          "ho
                                             "keepAliveSec", "hostKeyPolicy", "legacyAlgorithms",
                                             "autoReconnect", "log", "screenTimestamps", "onConnect"};
 
-bool EqualsNoCase(std::string_view a, std::string_view b)
+// A JSON integer that fits in an int (a larger one would be truncated by get<int>).
+bool IsInt(const json &v)
 {
-    return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](char x, char y) {
-               return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y));
-           });
+    if (!v.is_number_integer())
+        return false;
+    if (v.is_number_unsigned())
+        return v.get<std::uint64_t>() <= static_cast<std::uint64_t>(INT_MAX);
+    const std::int64_t n = v.get<std::int64_t>();
+    return n >= INT_MIN && n <= INT_MAX;
+}
+
+std::string StringOr(const json &j, const char *key, const std::string &fallback)
+{
+    const auto it = j.find(key);
+    return it != j.end() && it->is_string() ? it->get<std::string>() : fallback;
 }
 
 // Reads an optional field of the expected type; records an error and returns false on a type mismatch.
@@ -109,7 +121,7 @@ ProfileFile ParseProfiles(std::string_view text)
         }
         Profile p;
         auto isStr = [](const json &v) { return v.is_string(); };
-        auto isInt = [](const json &v) { return v.is_number_integer(); };
+        auto isInt = [](const json &v) { return IsInt(v); };
         auto isBool = [](const json &v) { return v.is_boolean(); };
         bool ok = Field(j, "id", p.id, isStr, "a string", where, pf.errors) &&
                   Field(j, "name", p.name, isStr, "a string", where, pf.errors) &&
@@ -219,9 +231,16 @@ ProfileFile ParseProfiles(std::string_view text)
 
 ProfileFile LoadProfiles(const std::filesystem::path &path)
 {
-    const auto text = ReadTextFile(path);
+    std::string error;
+    const auto text = ReadTextFile(path, &error);
     if (!text)
-        return {};
+    {
+        // No file yet is fine; a file we cannot read must not be overwritten by a save.
+        ProfileFile pf;
+        if (!error.empty())
+            pf.errors.push_back(error);
+        return pf;
+    }
     return ParseProfiles(*text);
 }
 
@@ -278,10 +297,17 @@ bool SaveProfiles(const std::filesystem::path &path, const std::vector<Profile> 
     return WriteTextFileAtomic(path, SerializeProfiles(profiles), error);
 }
 
+bool SameProfileId(std::string_view a, std::string_view b)
+{
+    return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](char x, char y) {
+               return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y));
+           });
+}
+
 const Profile *FindProfile(const std::vector<Profile> &profiles, std::string_view id)
 {
     for (const Profile &p : profiles)
-        if (EqualsNoCase(p.id, id))
+        if (SameProfileId(p.id, id))
             return &p;
     return nullptr;
 }
@@ -289,7 +315,7 @@ const Profile *FindProfile(const std::vector<Profile> &profiles, std::string_vie
 Profile *FindProfile(std::vector<Profile> &profiles, std::string_view id)
 {
     for (Profile &p : profiles)
-        if (EqualsNoCase(p.id, id))
+        if (SameProfileId(p.id, id))
             return &p;
     return nullptr;
 }
@@ -313,10 +339,12 @@ std::vector<RecentEntry> ParseHistory(std::string_view text)
             continue;
         RecentEntry e;
         e.host = j["host"].get<std::string>();
-        e.user = j.value("user", std::string());
-        e.port = j.value("port", 22);
-        e.profileId = j.value("profileId", std::string());
-        e.lastConnected = j.value("lastConnected", std::string());
+        // Fields of the wrong type are ignored (json::value would throw).
+        e.user = StringOr(j, "user", {});
+        const auto port = j.find("port");
+        e.port = port == j.end() ? 22 : IsInt(*port) ? port->get<int>() : 0;
+        e.profileId = StringOr(j, "profileId", {});
+        e.lastConnected = StringOr(j, "lastConnected", {});
         if (e.host.empty() || e.port < 1 || e.port > 65535)
             continue;
         out.push_back(std::move(e));
@@ -358,8 +386,8 @@ void RecordRecent(std::vector<RecentEntry> &recent, RecentEntry entry)
 {
     auto same = [&entry](const RecentEntry &e) {
         if (!entry.profileId.empty() || !e.profileId.empty())
-            return EqualsNoCase(e.profileId, entry.profileId);
-        return e.user == entry.user && EqualsNoCase(e.host, entry.host) && e.port == entry.port;
+            return SameProfileId(e.profileId, entry.profileId);
+        return e.user == entry.user && SameProfileId(e.host, entry.host) && e.port == entry.port;
     };
     recent.erase(std::remove_if(recent.begin(), recent.end(), same), recent.end());
     recent.insert(recent.begin(), std::move(entry));

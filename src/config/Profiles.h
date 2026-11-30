@@ -57,6 +57,9 @@ ProfileFile LoadProfiles(const std::filesystem::path &path);
 std::string SerializeProfiles(const std::vector<Profile> &profiles);
 bool SaveProfiles(const std::filesystem::path &path, const std::vector<Profile> &profiles, std::string *error);
 
+// Profile ids are not case-sensitive (like Credential Manager target names).
+bool SameProfileId(std::string_view a, std::string_view b);
+
 // Case-insensitive id lookup. Returns nullptr when not found.
 const Profile *FindProfile(const std::vector<Profile> &profiles, std::string_view id);
 Profile *FindProfile(std::vector<Profile> &profiles, std::string_view id);
