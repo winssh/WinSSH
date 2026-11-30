@@ -67,6 +67,12 @@ public:
     // Sends an SSH keepalive every `seconds` (0 = off). Call before Run().
     void SetKeepAlive(int seconds) { keepAliveSec_ = seconds; }
 
+    // Typed into the shell once it is ready: when the server has been quiet for kOnConnectQuiet
+    // after sending something (the prompt), at the latest kOnConnectMaxWait after Run() starts.
+    void SetOnConnect(std::string input) { onConnect_ = std::move(input); }
+    static constexpr std::chrono::milliseconds kOnConnectQuiet{300};
+    static constexpr std::chrono::milliseconds kOnConnectMaxWait{3000};
+
     // Time to wait for more output before showing a held-back partial line.
     static constexpr std::chrono::milliseconds kFlushDelay{10};
     // How often the rules file is checked for changes.
@@ -85,6 +91,7 @@ private:
     void ScheduleRulesCheck();
     void ScheduleKeepAlive(int seconds);
     void ReloadRules();
+    void ArmOnConnect(std::chrono::steady_clock::time_point when);
 
     boost::asio::io_context &io_;
     ssh::Session &session_;
@@ -102,6 +109,9 @@ private:
     boost::asio::steady_timer rulesTimer_;
     boost::asio::steady_timer keepAliveTimer_;
     int keepAliveSec_ = 0;
+    std::string onConnect_; // not sent yet
+    boost::asio::steady_timer onConnectTimer_;
+    std::chrono::steady_clock::time_point onConnectDeadline_;
     std::optional<boost::asio::executor_work_guard<boost::asio::io_context::executor_type>> work_;
 
     std::string pendingInput_;

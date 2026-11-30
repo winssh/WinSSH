@@ -74,6 +74,8 @@ ProfileForm FormFromProfile(const config::Profile &p, bool hasSavedPassword)
     f.logEnabled = p.logEnabled;
     f.logTimestamps = p.logTimestamps;
     f.screenTimestamps = p.screenTimestamps;
+    for (const std::string &c : p.onConnect)
+        f.onConnect += (f.onConnect.empty() ? "" : "\r\n") + c;
     f.hasSavedPassword = hasSavedPassword;
     return f;
 }
@@ -136,6 +138,20 @@ config::Profile ProfileFromForm(const ProfileForm &f, const config::Profile *ori
     p.logEnabled = f.logEnabled;
     p.logTimestamps = f.logTimestamps;
     p.screenTimestamps = f.screenTimestamps;
+    p.onConnect.clear();
+    for (size_t pos = 0; pos <= f.onConnect.size();)
+    {
+        size_t end = f.onConnect.find('\n', pos);
+        if (end == std::string::npos)
+            end = f.onConnect.size();
+        std::string line = f.onConnect.substr(pos, end - pos);
+        if (!line.empty() && line.back() == '\r')
+            line.pop_back();
+        line = Trim(line);
+        if (!line.empty())
+            p.onConnect.push_back(line);
+        pos = end + 1;
+    }
     return p;
 }
 

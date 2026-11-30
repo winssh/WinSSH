@@ -1,0 +1,26 @@
+# Send-on-connect commands (M6): typed after the prompt appears, and again after a reconnect.
+#   .\tests\e2e\run.ps1 -Target root@10.0.0.109 -Script tests\e2e\on-connect.txt -AsProfile -Timeout 40 `
+#       -ProfileArgs '--reconnect','--on-connect','cd /tmp','--on-connect','echo ONC_$((2+3))'
+
+# Typed at the prompt (root's prompt ends with "# "), in order
+expect # cd /tmp
+expect # echo ONC_$((2+3))
+expect ONC_5
+send echo PWD_$(pwd)\r
+expect PWD_/tmp
+
+send \x1di
+expect On connect: 2 commands
+
+# Sent again in the new session after a reconnect
+send cd /\r
+send \x1dr
+expect [winssh] reconnected to ${TARGET}
+expect # cd /tmp
+expect ONC_5
+send echo PWD_$(pwd)\r
+expect PWD_/tmp
+
+send exit\r
+expect closed.
+exit 0

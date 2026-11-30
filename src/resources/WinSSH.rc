@@ -12,7 +12,7 @@ LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
 IDI_WINSSH ICON "../../assets/icons/WinSSH.ico"
 
 // Profile dialog (create / edit). Opened from the picker with Ctrl+N, Ctrl+E or Ctrl+S.
-IDD_PROFILE DIALOGEX 0, 0, 300, 276
+IDD_PROFILE DIALOGEX 0, 0, 300, 330
 STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU
 EXSTYLE WS_EX_APPWINDOW
 CAPTION "WinSSH profile"
@@ -45,11 +45,14 @@ BEGIN
     AUTOCHECKBOX    "Log the session to a &file", IDC_PF_LOG, 85, 214, 110, 10, WS_TABSTOP
     AUTOCHECKBOX    "with &times on each line", IDC_PF_LOG_TS, 197, 214, 93, 10, WS_TABSTOP
     AUTOCHECKBOX    "Show ti&mestamps on screen", IDC_PF_SCREEN_TS, 85, 228, 205, 10, WS_TABSTOP
-    LTEXT           "", IDC_PF_ERROR, 10, 242, 280, 9
-    PUSHBUTTON      "&Connect", IDC_PF_CONNECT, 10, 255, 55, 14, WS_TABSTOP
-    PUSHBUTTON      "Sa&ve", IDC_PF_SAVE, 125, 255, 50, 14, WS_TABSTOP
-    DEFPUSHBUTTON   "Save && C&onnect", IDOK, 180, 255, 62, 14, WS_TABSTOP
-    PUSHBUTTON      "Cancel", IDCANCEL, 247, 255, 43, 14, WS_TABSTOP
+    LTEXT           "Comman&ds after connecting:", -1, 10, 244, 72, 18
+    EDITTEXT        IDC_PF_ON_CONNECT, 85, 242, 205, 32, ES_MULTILINE | ES_WANTRETURN | ES_AUTOVSCROLL | ES_AUTOHSCROLL | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "One per line, typed again after each reconnect. Saved as plain text in profiles.json: no passwords.", -1, 85, 276, 205, 16
+    LTEXT           "", IDC_PF_ERROR, 10, 296, 280, 9
+    PUSHBUTTON      "&Connect", IDC_PF_CONNECT, 10, 309, 55, 14, WS_TABSTOP
+    PUSHBUTTON      "Sa&ve", IDC_PF_SAVE, 125, 309, 50, 14, WS_TABSTOP
+    DEFPUSHBUTTON   "Save && C&onnect", IDOK, 180, 309, 62, 14, WS_TABSTOP
+    PUSHBUTTON      "Cancel", IDCANCEL, 247, 309, 43, 14, WS_TABSTOP
 END
 
 VS_VERSION_INFO VERSIONINFO

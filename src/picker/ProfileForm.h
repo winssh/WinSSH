@@ -28,6 +28,7 @@ struct ProfileForm
     bool logEnabled = false;
     bool logTimestamps = true;     // times in the log file
     bool screenTimestamps = false; // times on screen
+    std::string onConnect;         // commands, one per line (CRLF in the dialog)
 
     bool hasSavedPassword = false; // a password is already in Credential Manager
     std::string originalId;        // id of the profile being edited; empty for a new one

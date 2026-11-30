@@ -28,6 +28,8 @@ winssh [options] <profile>
   --log                   Log the session to %LOCALAPPDATA%\WinSSH\logs; --no-log
   --log-no-timestamps     No time at the start of each log file line (on by default)
   --timestamps            Show the time at the start of each line on screen (off by default)
+  --on-connect <command>  Type a command after connecting and after each reconnect (repeatable);
+                          --no-on-connect skips the profile's commands
   -V, --version           Show version
   -h, --help              Show this help
 ```
@@ -49,7 +51,8 @@ See [docs/profiles.md](docs/profiles.md).
 
 ### In a session
 
-Press `Ctrl+]`, then:
+Press `Ctrl+]`, then one of these keys, with or without `Ctrl` (`Ctrl+]` `i` and `Ctrl+]` `Ctrl+I`
+both show the info):
 
 | Key | Action |
 |---|---|

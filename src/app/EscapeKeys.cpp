@@ -23,9 +23,10 @@ EscapeResult EscapeKeys::Feed(std::string_view keys)
             r.toRemote += c; // escape key twice: send it
             continue;
         }
-        // Ctrl+letter arrives as 0x01..0x1a; map to the letter (not Ctrl+H/Ctrl+I: Backspace/Tab).
+        // Every command key works with or without Ctrl (and Shift): Ctrl+letter arrives as
+        // 0x01..0x1a. So Ctrl+I is also Tab and Ctrl+H also Ctrl+Backspace; plain Backspace is 0x7f.
         char k = c;
-        if (k >= 0x01 && k <= 0x1a && k != 0x08 && k != 0x09)
+        if (k >= 0x01 && k <= 0x1a)
             k = static_cast<char>('a' + k - 1);
         if (k >= 'A' && k <= 'Z')
             k = static_cast<char>(k - 'A' + 'a');
@@ -47,7 +48,7 @@ EscapeResult EscapeKeys::Feed(std::string_view keys)
 
 std::string EscapeKeys::HelpText()
 {
-    return "WinSSH commands: press Ctrl+] then\r\n"
+    return "WinSSH commands: press Ctrl+] then (with or without Ctrl)\r\n"
            "  h  this help\r\n"
            "  f  toggle keyword highlighting\r\n"
            "  i  connection info\r\n"
