@@ -4,7 +4,7 @@
 
 **SSH terminal for Windows, built to run as a Windows Terminal tab, with keyword highlighting you can configure.**
 
-![WinSSH demo: pick a profile, edit it, connect and see highlighted output](docs/images/winssh-demo.gif)
+![WinSSH demo: open it from the Windows Terminal menu, the connection picker and the profile dialog](docs/images/winssh-demo.gif)
 
 Interactive SSH sessions, keyword highlighting with custom rules, profiles, a connection picker,
 Windows Terminal integration, an installer, automatic reconnect, session logs and commands typed
