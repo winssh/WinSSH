@@ -234,6 +234,19 @@ ParseResult ParseCommandLine(const std::vector<std::string> &args)
             o.logNoTimestamps = true;
             continue;
         }
+        if (a == "--on-connect")
+        {
+            const std::string *v = nextValue();
+            if (!v || v->empty() || v->find_first_of("\r\n") != std::string::npos)
+                return Fail("option --on-connect needs a command (one line), e.g. --on-connect \"journalctl -f\"");
+            o.onConnect.push_back(*v);
+            continue;
+        }
+        if (a == "--no-on-connect")
+        {
+            o.noOnConnect = true;
+            continue;
+        }
         if (a == "--check-rules" || a == "--init-rules" || a == "--list" || a == "--import-ssh-config" ||
             a == "--wt-install" || a == "--wt-uninstall")
         {
@@ -340,6 +353,8 @@ std::string UsageText()
            "  --log                   Log the session to %LOCALAPPDATA%\\WinSSH\\logs (--no-log: off)\n"
            "  --log-no-timestamps     No time at the start of each log file line (on by default)\n"
            "  --timestamps            Show the time at the start of each line on screen (off by default)\n"
+           "  --on-connect <command>  Type a command into the shell after connecting and after each\n"
+           "                          reconnect; repeat for more (--no-on-connect: skip the profile's)\n"
            "  -V, --version           Show version\n"
            "  -h, --help              Show this help\n"
            "\n"

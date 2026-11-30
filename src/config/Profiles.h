@@ -37,6 +37,7 @@ struct Profile
     bool logEnabled = false;            // "log": { "enabled": ... } session log to a file
     bool logTimestamps = true;          // "log": { "timestamps": ... } time at the start of each logged line
     bool screenTimestamps = false;      // time at the start of each output line on screen
+    std::vector<std::string> onConnect; // commands typed into the shell after each (re)connect
     std::string extraJson;              // fields WinSSH does not know yet, kept when saving
 };
 

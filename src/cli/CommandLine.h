@@ -65,6 +65,8 @@ struct Options
     std::optional<bool> log;              // --log / --no-log (session log to a file)
     bool screenTimestamps = false;        // --timestamps: time at the start of each line on screen
     bool logNoTimestamps = false;         // --log-no-timestamps: no times in the log file
+    std::vector<std::string> onConnect;   // --on-connect <command>, may be repeated
+    bool noOnConnect = false;             // --no-on-connect: skip the profile's commands
 
     bool highlight = true;                             // --no-highlight turns it off
     std::vector<std::string> highlightSets{"default"}; // --highlight a,b

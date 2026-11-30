@@ -109,6 +109,7 @@ void Load(HWND dlg, const ProfileForm &f)
     SetText(dlg, IDC_PF_KEY, f.identityFile);
     SetText(dlg, IDC_PF_HIGHLIGHT, f.highlight);
     SetText(dlg, IDC_PF_KEEPALIVE, f.keepAlive);
+    SetText(dlg, IDC_PF_ON_CONNECT, f.onConnect);
     ::CheckDlgButton(dlg, IDC_PF_SAVEPW, f.savePassword ? BST_CHECKED : BST_UNCHECKED);
     ::CheckDlgButton(dlg, IDC_PF_LEGACY, f.legacyAlgorithms ? BST_CHECKED : BST_UNCHECKED);
     ::CheckDlgButton(dlg, IDC_PF_RECONNECT, f.autoReconnect ? BST_CHECKED : BST_UNCHECKED);
@@ -143,6 +144,7 @@ void Read(HWND dlg, ProfileForm &f)
     f.identityFile = GetText(dlg, IDC_PF_KEY);
     f.highlight = GetText(dlg, IDC_PF_HIGHLIGHT);
     f.keepAlive = GetText(dlg, IDC_PF_KEEPALIVE);
+    f.onConnect = GetText(dlg, IDC_PF_ON_CONNECT);
     f.savePassword = ::IsDlgButtonChecked(dlg, IDC_PF_SAVEPW) == BST_CHECKED;
     f.legacyAlgorithms = ::IsDlgButtonChecked(dlg, IDC_PF_LEGACY) == BST_CHECKED;
     f.autoReconnect = ::IsDlgButtonChecked(dlg, IDC_PF_RECONNECT) == BST_CHECKED;

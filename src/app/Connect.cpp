@@ -337,6 +337,9 @@ Attempt RunAttempt(SessionContext &ctx)
         "Reconnect: " + (plan.reconnect ? "on" : "off (Ctrl+] r reconnects once)") +
         (ctx.attemptNumber > 0 ? ", this is reconnect " + std::to_string(ctx.attemptNumber) : "") + "\r\n" +
         "Keepalive: " + (plan.keepAliveSec > 0 ? std::to_string(plan.keepAliveSec) + " s" : "off") + "\r\n" +
+        (plan.onConnect.empty() ? std::string()
+                                : "On connect: " + std::to_string(plan.onConnect.size()) +
+                                      (plan.onConnect.size() == 1 ? " command" : " commands") + "\r\n") +
         "WinSSH " + APP_VERSION_FULL + "\r\n";
 
     console::OutputWriter output;
@@ -348,6 +351,7 @@ Attempt RunAttempt(SessionContext &ctx)
     bridge.SetKeepAlive(plan.keepAliveSec);
     bridge.SetSessionLog(ctx.sessionLog);
     bridge.SetTimestamper(ctx.stamper);
+    bridge.SetOnConnect(OnConnectInput(plan.onConnect)); // again after every reconnect
     const bool ended = bridge.Run(input);
     output.Flush();
     ctx.guard.RestoreInput();

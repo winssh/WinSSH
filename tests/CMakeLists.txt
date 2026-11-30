@@ -7,6 +7,7 @@ add_executable(winssh_tests
     test_escape_keys.cpp
     test_highlight.cpp
     test_log.cpp
+    test_on_connect.cpp
     test_picker.cpp
     test_profiles.cpp
     test_reconnect.cpp
