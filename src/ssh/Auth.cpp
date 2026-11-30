@@ -117,8 +117,16 @@ struct KbdContext
     const std::string *stored = nullptr; // saved password, offered once
     bool storedOffered = false;
     bool usedStoredThisRound = false;
-    std::string lastSecret; // last hidden answer the user typed
-    ~KbdContext() { Wipe(lastSecret); }
+    int secretsThisRound = 0; // hidden prompts answered in this round (password, OTP, ...)
+    std::string typedSecret;  // first hidden answer the user typed in this round
+    ~KbdContext() { Wipe(typedSecret); }
+    void StartRound()
+    {
+        usedStoredThisRound = false;
+        secretsThisRound = 0;
+        Wipe(typedSecret);
+        typedSecret.clear();
+    }
 };
 
 KbdContext *g_kbd = nullptr; // keyboard-interactive callback has no user pointer we control
@@ -145,6 +153,8 @@ void KbdCallback(const char *name, int nameLen, const char *instruction, int ins
         if (ctx->cancelled)
             continue;
         const bool secret = prompts[i].echo == 0;
+        if (secret)
+            ++ctx->secretsThisRound;
         std::optional<std::string> answer;
         if (secret && ctx->stored && !ctx->storedOffered)
         {
@@ -167,11 +177,8 @@ void KbdCallback(const char *name, int nameLen, const char *instruction, int ins
                 ctx->cancelled = true;
                 continue;
             }
-            if (secret)
-            {
-                Wipe(ctx->lastSecret);
-                ctx->lastSecret = *answer;
-            }
+            if (secret && ctx->typedSecret.empty())
+                ctx->typedSecret = *answer;
         }
         // libssh2 frees responses with its default free().
         char *copy = static_cast<char *>(std::malloc(answer->size() + 1));
@@ -217,7 +224,7 @@ AuthResult Authenticate(LIBSSH2_SESSION *s, const AuthOptions &o, const Prompter
     }
     r.serverMethods = list;
 
-    if (Offers(r.serverMethods, "publickey"))
+    if (o.usePublicKey && Offers(r.serverMethods, "publickey"))
     {
         if (o.useAgent && TryAgent(s, o.user))
         {
@@ -255,7 +262,7 @@ AuthResult Authenticate(LIBSSH2_SESSION *s, const AuthOptions &o, const Prompter
         const int tries = o.maxPasswordTries + (o.storedPassword ? 1 : 0);
         for (int attempt = 0; attempt < tries && !ctx.cancelled; ++attempt)
         {
-            ctx.usedStoredThisRound = false;
+            ctx.StartRound();
             if (libssh2_userauth_keyboard_interactive_ex(s, o.user.c_str(), ulen, KbdCallback) == 0)
             {
                 g_kbd = nullptr;
@@ -267,7 +274,10 @@ AuthResult Authenticate(LIBSSH2_SESSION *s, const AuthOptions &o, const Prompter
                 else
                 {
                     r.method = "keyboard-interactive";
-                    r.typedPassword = ctx.lastSecret;
+                    // Only a single hidden answer is a password worth saving; with two or more
+                    // (password + verification code) the later ones are one-time codes.
+                    if (ctx.secretsThisRound == 1)
+                        r.typedPassword = ctx.typedSecret;
                 }
                 return r;
             }

@@ -7,6 +7,7 @@ namespace
 constexpr char kEsc = '\x1b';
 constexpr char kBel = '\x07';
 constexpr size_t kMaxSequence = 4096; // runaway protection: flush as "Other" beyond this
+constexpr size_t kMaxEscIntermediates = 16; // ESC + intermediate bytes (0x20-0x2f)
 
 // Bytes treated as text. Tab stays inside text runs; other C0 controls and DEL end them.
 bool IsText(unsigned char c)
@@ -95,7 +96,12 @@ void VtScanner::Feed(std::string_view bytes)
             else if (c == ']' || c == 'P' || c == 'X' || c == '^' || c == '_')
                 state_ = State::String;
             else if (c >= 0x20 && c <= 0x2f)
-                ; // intermediate byte (e.g. ESC ( B): wait for the final byte
+            {
+                // Intermediate byte (e.g. ESC ( B): wait for the final byte. Real sequences have one
+                // or two; binary output (cat of a binary file) must not hide text in a long run.
+                if (seq_.size() > kMaxEscIntermediates)
+                    EndSequence(ControlKind::Other);
+            }
             else
                 EndSequence(ControlKind::Other); // two-byte sequence: ESC 7, ESC =, ...
             break;

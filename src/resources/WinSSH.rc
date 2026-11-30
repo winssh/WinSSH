@@ -12,47 +12,51 @@ LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
 IDI_WINSSH ICON "../../assets/icons/WinSSH.ico"
 
 // Profile dialog (create / edit). Opened from the picker with Ctrl+N, Ctrl+E or Ctrl+S.
-IDD_PROFILE DIALOGEX 0, 0, 300, 330
+IDD_PROFILE DIALOGEX 0, 0, 300, 312
 STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU
 EXSTYLE WS_EX_APPWINDOW
 CAPTION "WinSSH profile"
 FONT 9, "Segoe UI", 400, 0, 0x1
 BEGIN
-    LTEXT           "Profile &ID:", -1, 10, 12, 72, 8
-    EDITTEXT        IDC_PF_ID, 85, 10, 110, 13, ES_AUTOHSCROLL | WS_TABSTOP
-    LTEXT           "&Name:", -1, 10, 30, 72, 8
-    EDITTEXT        IDC_PF_NAME, 85, 28, 205, 13, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT           "&Name:", IDC_PF_NAME_LABEL, 10, 12, 72, 8, SS_NOTIFY
+    EDITTEXT        IDC_PF_NAME, 85, 10, 205, 13, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT           "Profile &ID:", IDC_PF_ID_LABEL, 10, 30, 72, 8, SS_NOTIFY
+    EDITTEXT        IDC_PF_ID, 85, 28, 140, 13, ES_AUTOHSCROLL | WS_TABSTOP
     LTEXT           "&Host:", -1, 10, 48, 72, 8
     EDITTEXT        IDC_PF_HOST, 85, 46, 140, 13, ES_AUTOHSCROLL | WS_TABSTOP
-    LTEXT           "&Port:", -1, 232, 48, 20, 8
+    RTEXT           "&Port:", -1, 228, 48, 24, 8
     EDITTEXT        IDC_PF_PORT, 255, 46, 35, 13, ES_NUMBER | WS_TABSTOP
-    LTEXT           "&User:", -1, 10, 66, 72, 8
-    EDITTEXT        IDC_PF_USER, 85, 64, 110, 13, ES_AUTOHSCROLL | WS_TABSTOP
-    LTEXT           "&Key file:", -1, 10, 84, 72, 8
-    EDITTEXT        IDC_PF_KEY, 85, 82, 150, 13, ES_AUTOHSCROLL | WS_TABSTOP
-    PUSHBUTTON      "&Browse...", IDC_PF_BROWSE, 240, 81, 50, 14, WS_TABSTOP
-    AUTOCHECKBOX    "&Save password in Windows Credential Manager", IDC_PF_SAVEPW, 85, 100, 205, 10, WS_TABSTOP
-    LTEXT           "Pass&word:", -1, 10, 116, 72, 8
-    EDITTEXT        IDC_PF_PASSWORD, 85, 114, 140, 13, ES_PASSWORD | ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT           "&Username:", -1, 10, 66, 72, 8
+    EDITTEXT        IDC_PF_USER, 85, 64, 105, 13, ES_AUTOHSCROLL | WS_TABSTOP
+    RTEXT           "Keep&alive (s):", IDC_PF_KEEPALIVE_LABEL, 194, 66, 58, 8, SS_NOTIFY
+    EDITTEXT        IDC_PF_KEEPALIVE, 255, 64, 35, 13, ES_NUMBER | WS_TABSTOP
+    LTEXT           "Sign in with:", -1, 10, 84, 72, 8
+    AUTORADIOBUTTON "&Key or agent", IDC_PF_AUTH_KEY, 85, 83, 80, 10, WS_GROUP | WS_TABSTOP
+    AUTORADIOBUTTON "Pass&word", IDC_PF_AUTH_PASSWORD, 170, 83, 80, 10
+    LTEXT           "Key file:", IDC_PF_KEY_LABEL, 10, 100, 72, 8
+    EDITTEXT        IDC_PF_KEY, 85, 98, 150, 13, ES_AUTOHSCROLL | WS_GROUP | WS_TABSTOP
+    PUSHBUTTON      "&Browse...", IDC_PF_BROWSE, 240, 97, 50, 14, WS_TABSTOP
+    LTEXT           "A password is asked if the server does not accept the keys.", IDC_PF_KEY_HINT, 85, 115, 205, 8
+    LTEXT           "Password:", IDC_PF_PW_LABEL, 10, 100, 72, 8, NOT WS_VISIBLE
+    EDITTEXT        IDC_PF_PASSWORD, 85, 98, 140, 13, ES_PASSWORD | ES_AUTOHSCROLL | NOT WS_VISIBLE | WS_TABSTOP
+    AUTOCHECKBOX    "&Save password in Windows Credential Manager", IDC_PF_SAVEPW, 85, 114, 205, 10, NOT WS_VISIBLE | WS_TABSTOP
     LTEXT           "Hi&ghlight sets:", -1, 10, 134, 72, 8
     EDITTEXT        IDC_PF_HIGHLIGHT, 85, 132, 205, 13, ES_AUTOHSCROLL | WS_TABSTOP
-    LTEXT           "Keep&alive (s):", -1, 10, 152, 72, 8
-    EDITTEXT        IDC_PF_KEEPALIVE, 85, 150, 35, 13, ES_NUMBER | WS_TABSTOP
-    LTEXT           "Host key polic&y:", -1, 10, 170, 72, 8
-    COMBOBOX        IDC_PF_POLICY, 85, 168, 120, 60, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    AUTOCHECKBOX    "Allow &legacy algorithms (old switches, routers)", IDC_PF_LEGACY, 85, 186, 205, 10, WS_TABSTOP
-    AUTOCHECKBOX    "&Reconnect automatically (e.g. after a device reboot)", IDC_PF_RECONNECT, 85, 200, 205, 10, WS_TABSTOP
-    AUTOCHECKBOX    "Log the session to a &file", IDC_PF_LOG, 85, 214, 110, 10, WS_TABSTOP
-    AUTOCHECKBOX    "with &times on each line", IDC_PF_LOG_TS, 197, 214, 93, 10, WS_TABSTOP
-    AUTOCHECKBOX    "Show ti&mestamps on screen", IDC_PF_SCREEN_TS, 85, 228, 205, 10, WS_TABSTOP
-    LTEXT           "Comman&ds after connecting:", -1, 10, 244, 72, 18
-    EDITTEXT        IDC_PF_ON_CONNECT, 85, 242, 205, 32, ES_MULTILINE | ES_WANTRETURN | ES_AUTOVSCROLL | ES_AUTOHSCROLL | WS_VSCROLL | WS_TABSTOP
-    LTEXT           "One per line, typed again after each reconnect. Saved as plain text in profiles.json: no passwords.", -1, 85, 276, 205, 16
-    LTEXT           "", IDC_PF_ERROR, 10, 296, 280, 9
-    PUSHBUTTON      "&Connect", IDC_PF_CONNECT, 10, 309, 55, 14, WS_TABSTOP
-    PUSHBUTTON      "Sa&ve", IDC_PF_SAVE, 125, 309, 50, 14, WS_TABSTOP
-    DEFPUSHBUTTON   "Save && C&onnect", IDOK, 180, 309, 62, 14, WS_TABSTOP
-    PUSHBUTTON      "Cancel", IDCANCEL, 247, 309, 43, 14, WS_TABSTOP
+    LTEXT           "Host key polic&y:", -1, 10, 152, 72, 8
+    COMBOBOX        IDC_PF_POLICY, 85, 150, 120, 60, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    AUTOCHECKBOX    "Allow &legacy algorithms (old switches, routers)", IDC_PF_LEGACY, 85, 168, 205, 10, WS_TABSTOP
+    AUTOCHECKBOX    "&Reconnect automatically (e.g. after a device reboot)", IDC_PF_RECONNECT, 85, 182, 205, 10, WS_TABSTOP
+    AUTOCHECKBOX    "Log the session to a &file", IDC_PF_LOG, 85, 196, 110, 10, WS_TABSTOP
+    AUTOCHECKBOX    "with &times on each line", IDC_PF_LOG_TS, 197, 196, 93, 10, WS_TABSTOP
+    AUTOCHECKBOX    "Show ti&mestamps on screen", IDC_PF_SCREEN_TS, 85, 210, 205, 10, WS_TABSTOP
+    LTEXT           "Comman&ds after connecting:", -1, 10, 226, 72, 18
+    EDITTEXT        IDC_PF_ON_CONNECT, 85, 224, 205, 32, ES_MULTILINE | ES_WANTRETURN | ES_AUTOVSCROLL | ES_AUTOHSCROLL | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "One per line, typed again after each reconnect. Saved as plain text in profiles.json: no passwords.", -1, 85, 258, 205, 16
+    LTEXT           "", IDC_PF_ERROR, 10, 278, 280, 9
+    PUSHBUTTON      "&Connect", IDC_PF_CONNECT, 10, 291, 55, 14, WS_TABSTOP
+    PUSHBUTTON      "Sa&ve", IDC_PF_SAVE, 125, 291, 50, 14, WS_TABSTOP
+    DEFPUSHBUTTON   "Save && C&onnect", IDOK, 180, 291, 62, 14, WS_TABSTOP
+    PUSHBUTTON      "Cancel", IDCANCEL, 247, 291, 43, 14, WS_TABSTOP
 END
 
 VS_VERSION_INFO VERSIONINFO

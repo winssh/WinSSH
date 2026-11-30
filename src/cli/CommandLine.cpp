@@ -209,6 +209,14 @@ ParseResult ParseCommandLine(const std::vector<std::string> &args)
             o.hostKeyPolicy = *v;
             continue;
         }
+        if (a == "--auth")
+        {
+            const std::string *v = nextValue();
+            if (!v || (*v != "key" && *v != "password"))
+                return Fail("option --auth needs key or password");
+            o.auth = *v;
+            continue;
+        }
         if (a == "--legacy-algorithms")
         {
             o.legacyAlgorithms = true;
@@ -348,10 +356,11 @@ std::string UsageText()
            "  --no-highlight          Turn off keyword highlighting\n"
            "  --keepalive <sec>       Send a keepalive every <sec> seconds (0 = off)\n"
            "  --host-key-policy <p>   strict (default), accept-new, or warn-on-change\n"
-           "  --legacy-algorithms     Allow ssh-rsa and SHA-1 key exchange (old devices)\n"
+           "  --auth <mode>           key (default) or password (skip keys and the agent)\n"
+           "  --legacy-algorithms     Also offer ssh-rsa/ssh-dss, SHA-1 kex, CBC (old devices)\n"
            "  --reconnect             Reconnect when the connection drops (--no-reconnect: off)\n"
            "  --log                   Log the session to %LOCALAPPDATA%\\WinSSH\\logs (--no-log: off)\n"
-           "  --log-no-timestamps     No time at the start of each log file line (on by default)\n"
+           "  --log-no-timestamps     Leave out the time on each log file line (on by default)\n"
            "  --timestamps            Show the time at the start of each line on screen (off by default)\n"
            "  --on-connect <command>  Type a command into the shell after connecting and after each\n"
            "                          reconnect; repeat for more (--no-on-connect: skip the profile's)\n"

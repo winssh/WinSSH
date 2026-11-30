@@ -27,6 +27,8 @@ struct Context
     const std::vector<config::Profile> *existing = nullptr;
     DialogResult result = DialogResult::Cancel;
     HBRUSH errorBrush = nullptr;
+    bool idFollowsName = false; // new profile: the id is derived from the name (or host) as you type
+    bool settingId = false;     // the id box is being set by code, not typed
 };
 
 std::string GetText(HWND dlg, int id)
@@ -99,9 +101,85 @@ void CenterOnTerminal(HWND dlg)
     ::SetWindowPos(dlg, nullptr, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
-void Load(HWND dlg, const ProfileForm &f)
+void Show(HWND dlg, int id, bool visible)
 {
-    SetText(dlg, IDC_PF_ID, f.id);
+    ::ShowWindow(::GetDlgItem(dlg, id), visible ? SW_SHOW : SW_HIDE);
+}
+
+bool PasswordMode(HWND dlg)
+{
+    return ::IsDlgButtonChecked(dlg, IDC_PF_AUTH_PASSWORD) == BST_CHECKED;
+}
+
+// Key mode shows the key file; password mode shows the password and "Save password" under it.
+void ApplyAuthMode(HWND dlg)
+{
+    const bool password = PasswordMode(dlg);
+    for (int id : {IDC_PF_KEY_LABEL, IDC_PF_KEY, IDC_PF_BROWSE, IDC_PF_KEY_HINT})
+        Show(dlg, id, !password);
+    for (int id : {IDC_PF_PW_LABEL, IDC_PF_PASSWORD, IDC_PF_SAVEPW})
+        Show(dlg, id, password);
+}
+
+void SetId(HWND dlg, Context &ctx, const std::string &id)
+{
+    ctx.settingId = true;
+    SetText(dlg, IDC_PF_ID, id);
+    ctx.settingId = false;
+}
+
+// New profile: the id follows the name, or the host while the name is empty.
+void FollowName(HWND dlg, Context &ctx)
+{
+    if (!ctx.idFollowsName)
+        return;
+    std::string source = GetText(dlg, IDC_PF_NAME);
+    if (source.find_first_not_of(" \t") == std::string::npos)
+        source = GetText(dlg, IDC_PF_HOST);
+    SetId(dlg, ctx, source.find_first_not_of(" \t") == std::string::npos ? std::string()
+                                                                          : SuggestId(source, *ctx.existing));
+}
+
+// Hover help for the controls in `ids` (labels need SS_NOTIFY to receive the mouse).
+void AddTooltip(HWND dlg, HWND tip, std::initializer_list<int> ids, const wchar_t *text)
+{
+    for (int id : ids)
+    {
+        TOOLINFOW ti{};
+        ti.cbSize = sizeof(ti);
+        ti.uFlags = TTF_IDISHWND | TTF_SUBCLASS;
+        ti.hwnd = dlg;
+        ti.uId = reinterpret_cast<UINT_PTR>(::GetDlgItem(dlg, id));
+        ti.lpszText = const_cast<wchar_t *>(text);
+        ::SendMessageW(tip, TTM_ADDTOOLW, 0, reinterpret_cast<LPARAM>(&ti));
+    }
+}
+
+// The tooltip window is owned by the dialog and destroyed with it.
+void AddTooltips(HWND dlg)
+{
+    HWND tip = ::CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, nullptr, WS_POPUP | TTS_ALWAYSTIP | TTS_NOPREFIX,
+                                 CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, dlg, nullptr,
+                                 ::GetModuleHandleW(nullptr), nullptr);
+    if (!tip)
+        return;
+    ::SendMessageW(tip, TTM_SETMAXTIPWIDTH, 0, 320); // wrap long text
+    ::SendMessageW(tip, TTM_SETDELAYTIME, TTDT_AUTOPOP, 20000);
+    AddTooltip(dlg, tip, {IDC_PF_NAME_LABEL, IDC_PF_NAME}, L"Profile display name");
+    AddTooltip(dlg, tip, {IDC_PF_ID_LABEL, IDC_PF_ID},
+               L"Short name to connect from any terminal: winssh <ID>. It also names the saved password "
+               L"and the Windows Terminal entry.\n"
+               L"Letters, digits, '.', '_' and '-'. For a new profile it follows the name until you change it.");
+    AddTooltip(dlg, tip, {IDC_PF_KEEPALIVE_LABEL, IDC_PF_KEEPALIVE},
+               L"Seconds of silence before WinSSH sends a keepalive, so a dead connection is noticed and "
+               L"idle firewalls keep it open.\n"
+               L"0 = off. With \"Reconnect automatically\", 0 means every 15 seconds.");
+}
+
+void Load(HWND dlg, Context &ctx)
+{
+    const ProfileForm &f = *ctx.form;
+    SetId(dlg, ctx, f.id);
     SetText(dlg, IDC_PF_NAME, f.name);
     SetText(dlg, IDC_PF_HOST, f.host);
     SetText(dlg, IDC_PF_PORT, f.port);
@@ -117,12 +195,18 @@ void Load(HWND dlg, const ProfileForm &f)
     ::CheckDlgButton(dlg, IDC_PF_LOG_TS, f.logTimestamps ? BST_CHECKED : BST_UNCHECKED);
     ::CheckDlgButton(dlg, IDC_PF_SCREEN_TS, f.screenTimestamps ? BST_CHECKED : BST_UNCHECKED);
     ::EnableWindow(::GetDlgItem(dlg, IDC_PF_LOG_TS), f.logEnabled);
+    ::CheckRadioButton(dlg, IDC_PF_AUTH_KEY, IDC_PF_AUTH_PASSWORD,
+                       f.auth == config::AuthMode::Password ? IDC_PF_AUTH_PASSWORD : IDC_PF_AUTH_KEY);
+    ApplyAuthMode(dlg);
 
-    SetCue(dlg, IDC_PF_NAME, L"same as ID");
-    SetCue(dlg, IDC_PF_USER, L"your Windows user name");
-    SetCue(dlg, IDC_PF_KEY, L"~/.ssh/id_ed25519 (default keys and agent)");
+    SetCue(dlg, IDC_PF_NAME, L"e.g. Raspberry Pi");
+    SetCue(dlg, IDC_PF_ID, L"from the name");
+    SetCue(dlg, IDC_PF_HOST, L"e.g. 192.168.1.123");
+    SetCue(dlg, IDC_PF_USER, L"e.g. root");
+    SetCue(dlg, IDC_PF_KEY, L"default keys (~/.ssh/id_*) and the agent");
     SetCue(dlg, IDC_PF_HIGHLIGHT, L"default");
-    SetCue(dlg, IDC_PF_PASSWORD, f.hasSavedPassword ? L"saved - leave empty to keep it" : L"optional");
+    if (f.hasSavedPassword)
+        SetCue(dlg, IDC_PF_PASSWORD, L"saved - leave empty to keep it");
 
     HWND combo = ::GetDlgItem(dlg, IDC_PF_POLICY);
     ::SendMessageW(combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"strict - ask, refuse a changed key"));
@@ -151,7 +235,9 @@ void Read(HWND dlg, ProfileForm &f)
     f.logEnabled = ::IsDlgButtonChecked(dlg, IDC_PF_LOG) == BST_CHECKED;
     f.logTimestamps = ::IsDlgButtonChecked(dlg, IDC_PF_LOG_TS) == BST_CHECKED;
     f.screenTimestamps = ::IsDlgButtonChecked(dlg, IDC_PF_SCREEN_TS) == BST_CHECKED;
-    f.password = GetText(dlg, IDC_PF_PASSWORD);
+    f.auth = PasswordMode(dlg) ? config::AuthMode::Password : config::AuthMode::Key;
+    // Only the shown mode counts: a password left in the hidden box is not used or saved.
+    f.password = f.auth == config::AuthMode::Password ? GetText(dlg, IDC_PF_PASSWORD) : std::string();
     const auto sel = ::SendDlgItemMessageW(dlg, IDC_PF_POLICY, CB_GETCURSEL, 0, 0);
     f.hostKeyPolicy = sel == 1   ? config::HostKeyPolicy::AcceptNew
                       : sel == 2 ? config::HostKeyPolicy::WarnOnChange
@@ -219,7 +305,10 @@ INT_PTR CALLBACK DialogProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
     {
         ctx = reinterpret_cast<Context *>(lp);
         ::SetWindowLongPtrW(dlg, DWLP_USER, reinterpret_cast<LONG_PTR>(ctx));
-        Load(dlg, *ctx->form);
+        Load(dlg, *ctx);
+        ctx->idFollowsName = ctx->form->originalId.empty();
+        AddTooltips(dlg);
+        FollowName(dlg, *ctx);
         if (!ctx->form->originalId.empty())
             ::SetWindowTextW(dlg, util::Utf8ToWide("WinSSH profile: " + ctx->form->originalId).c_str());
         else
@@ -227,7 +316,7 @@ INT_PTR CALLBACK DialogProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
         ctx->errorBrush = ::GetSysColorBrush(COLOR_BTNFACE);
         CenterOnTerminal(dlg);
         BringToFront(dlg);
-        ::SetFocus(::GetDlgItem(dlg, ctx->form->host.empty() ? IDC_PF_HOST : IDC_PF_ID));
+        ::SetFocus(::GetDlgItem(dlg, IDC_PF_NAME));
         return FALSE; // focus set above
     }
     case WM_CTLCOLORSTATIC:
@@ -244,10 +333,19 @@ INT_PTR CALLBACK DialogProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
             return FALSE;
         switch (LOWORD(wp))
         {
+        case IDC_PF_NAME:
         case IDC_PF_HOST:
-            // Suggest an id from the host when the id is still empty.
-            if (HIWORD(wp) == EN_KILLFOCUS && GetText(dlg, IDC_PF_ID).empty() && !GetText(dlg, IDC_PF_HOST).empty())
-                SetText(dlg, IDC_PF_ID, SuggestId(GetText(dlg, IDC_PF_HOST), *ctx->existing));
+            if (HIWORD(wp) == EN_CHANGE)
+                FollowName(dlg, *ctx);
+            return TRUE;
+        case IDC_PF_ID:
+            // Typed by the user: it no longer follows the name.
+            if (HIWORD(wp) == EN_CHANGE && !ctx->settingId)
+                ctx->idFollowsName = false;
+            return TRUE;
+        case IDC_PF_AUTH_KEY:
+        case IDC_PF_AUTH_PASSWORD:
+            ApplyAuthMode(dlg);
             return TRUE;
         case IDC_PF_BROWSE: Browse(dlg); return TRUE;
         case IDC_PF_LOG:
@@ -280,7 +378,7 @@ DialogResult ShowProfileDialog(ProfileForm &form, const std::vector<config::Prof
     static bool controlsReady = false;
     if (!controlsReady)
     {
-        INITCOMMONCONTROLSEX icc{sizeof(icc), ICC_STANDARD_CLASSES};
+        INITCOMMONCONTROLSEX icc{sizeof(icc), ICC_STANDARD_CLASSES | ICC_BAR_CLASSES}; // tooltips
         ::InitCommonControlsEx(&icc);
         controlsReady = true;
     }

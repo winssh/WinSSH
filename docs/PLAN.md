@@ -2,7 +2,7 @@
 
 **SSH terminal for Windows, built to run as a Windows Terminal tab, with keyword highlighting you can configure.**
 
-Status: draft. D1–D5 and D9 decided (see section 11).
+Status: v1 implemented (M0–M6). Decisions D1–D5 and D9–D12 are in section 11.
 
 ---
 
@@ -27,13 +27,13 @@ Status: draft. D1–D5 and D9 decided (see section 11).
 
 Plain `ssh.exe` in Windows Terminal already works. WinSSH adds what it lacks:
 highlighted output, saved profiles with stored credentials, one WT tab per profile,
-and (later) session logging and auto-reconnect.
+session logging and auto-reconnect.
 
 ---
 
 ## 2. What we take from WinSerial
 
-Repo: `C:\Users\BS\work\repos\WinSerial` (single `WinSerial.cpp`, ~830 lines).
+WinSerial is a serial terminal for Windows (single `WinSerial.cpp`, ~830 lines).
 
 | WinSerial piece | Reuse in WinSSH? | Notes |
 |---|---|---|
@@ -149,6 +149,9 @@ If one of these fails, revisit D2.
 
 ### 3.3 Module layout (no more single 800-line file)
 
+Original plan. What shipped is in the README's Layout section (`credentials/` became `vault/`,
+`hotkeys/` became `app/EscapeKeys`, and `app/`, `picker/` and `log/` were added).
+
 ```
 src/
   main.cpp              top-level flow
@@ -261,9 +264,9 @@ Bad user rule `(a+)+$` on 29 characters: PCRE2 stops at the match limit in 0.45 
 
 | Data | Where |
 |---|---|
-| Profiles, settings | `%APPDATA%\WinSSH\profiles.json`, `settings.json` |
+| Profiles | `%APPDATA%\WinSSH\profiles.json` |
 | Recent connections (MRU, last N=20) | `%APPDATA%\WinSSH\history.json` |
-| Passwords / key passphrases | **Windows Credential Manager** (`CredWriteW`, target `WinSSH:<profile-id>`), never in JSON |
+| Passwords (key passphrases are asked each time) | **Windows Credential Manager** (`CredWriteW`, target `WinSSH:<profile-id>`), never in JSON |
 | Host keys | `%USERPROFILE%\.ssh\known_hosts` (shared with OpenSSH) |
 | Session logs | `%LOCALAPPDATA%\WinSSH\logs\` |
 
@@ -276,22 +279,27 @@ Bad user rule `(a+)+$` on 29 characters: PCRE2 stops at the match limit in 0.45 
   "host": "192.168.1.50",
   "port": 22,
   "user": "root",
+  "auth": "key | password",
   "identityFile": "~/.ssh/id_ed25519",
   "savePassword": true,
   "highlight": ["default", "cb2-logs"],
   "keepAliveSec": 30,
   "autoReconnect": true,
-  "log": { "enabled": false, "timestamps": true, "stripAnsi": true },
+  "log": { "enabled": false, "timestamps": true },
+  "screenTimestamps": false,
+  "onConnect": ["cd /var/log"],
   "hostKeyPolicy": "strict | accept-new | warn-on-change",
   "legacyAlgorithms": false,
-  "wtTab": { "color": "#2d7d46", "icon": null }
+  "wtTab": { "color": "#2d7d46" }
 }
 ```
 
-Implemented in M4 PR 1 (user reference: `docs/profiles.md`): everything except `autoReconnect`, `log`
-(M6) and `wtTab` (M5), which are kept in the file but not used yet. An `auth` field was dropped: the
-OpenSSH order (agent, keys, keyboard-interactive, password) covers it. The planned `algorithms`
-object became one `legacyAlgorithms` switch.
+User reference: `docs/profiles.md`. All fields are implemented: the base set in M4 PR 1, `wtTab.color`
+in M5, `autoReconnect`, `log`, `screenTimestamps` and `onConnect` in M6, and `auth` in M7. A general
+`auth` field was dropped in M4 because the OpenSSH order (agent, keys, keyboard-interactive, password)
+covers it; M7 brought back a narrower one (`key` or `password`, D12) for the dialog and for switches
+that refuse a login after too many key attempts. The planned `algorithms` object became one
+`legacyAlgorithms` switch.
 
 `hostKeyPolicy: warn-on-change` is for lab devices whose host key changes after every reflash;
 default stays `strict`.
@@ -314,24 +322,24 @@ winssh --import-ssh-config     → turn Host entries from ~/.ssh/config into pro
 
 ### 6.1 Escape key (command mode) — decided: `Ctrl+]` (D3)
 
-`Ctrl+A` (WinSerial) collides with shells and tmux/screen. Default is `Ctrl+]` (like telnet),
-configurable in `settings.json`. Optionally also support OpenSSH's `~.` style escapes after Enter (backlog).
+`Ctrl+A` (WinSerial) collides with shells and tmux/screen. The key is `Ctrl+]` (like telnet),
+fixed in v1 (a setting may come later). Letters also work with Ctrl held (`Ctrl+]` then `Ctrl+X` works like `x`). Optionally also support OpenSSH's `~.` style escapes after Enter (backlog).
 
 | Keys | Action |
 |---|---|
-| `Ctrl+]`, `h` | Help |
+| `Ctrl+]`, `h` or `?` | Help |
 | `Ctrl+]`, `f` | Toggle highlighting |
 | `Ctrl+]`, `l` | Toggle session log to file |
 | `Ctrl+]`, `t` | Toggle timestamp prefix on lines |
 | `Ctrl+]`, `r` | Reconnect now |
-| `Ctrl+]`, `i` | Connection info (host, cipher, host-key fingerprint, uptime) |
+| `Ctrl+]`, `i` | Connection info (server, host key, cipher, auth method, reconnect/keepalive, log, timestamps) |
 | `Ctrl+]`, `x` | Disconnect and exit |
 | `Ctrl+]`, `Ctrl+]` | Send a literal `Ctrl+]` |
 
 ### 6.2 Connection status line
 
-Print short colored status lines, not dialogs: `Connecting to cb2-lab (192.168.1.50:22)…`,
-`Connection lost — reconnecting in 3 s (attempt 2)…`, `Press Ctrl+] h for help`.
+Print short status lines prefixed with `[winssh]`, not dialogs, for example
+`[winssh] reconnecting to root@cb2-lab in 2 s (attempt 2)` and `[winssh] reconnected to root@cb2-lab`.
 Set the tab title to `WinSSH: <profile or user@host>`.
 
 ### 6.3 Picker UI — decided: TUI picker + Win32 profile dialog (D4)
@@ -367,15 +375,17 @@ New WT tab (profile "WinSSH")
   ↑/↓ move  Enter connect  type to filter  Ctrl+N new  Ctrl+E edit  Ctrl+S save recent  Del delete  Esc quit
 ```
 
-- Type-to-filter matches profile name, host, and user.
+- Type-to-filter matches profile id, name, host, user and rule sets. Recent entries show an
+  ISO timestamp, and the first Esc clears the filter (the second quits).
 - Filter text that looks like `user@host[:port]` + Enter → quick connect, no dialog.
 - Screen is cleared before the SSH session starts.
 - Handles resize while open.
 
 **Win32 profile dialog** — only for creating/editing profiles (many fields):
 
-- Fields: name, host, port, user, auth type, identity file (with Browse…), "Save password" checkbox +
-  password field, highlight rule sets, keepalive, auto-reconnect, host-key policy.
+- Fields: name, host, port, user, identity file (with Browse…), "Save password" checkbox +
+  password field, highlight rule sets, keepalive, auto-reconnect, host-key policy. (Original
+  design; the 1.0 layout is in M7: Name, Profile ID, Host/Port, Username/Keepalive, Sign in with.)
 - Buttons: **Connect** (no save), **Save**, **Save & Connect**. Enter = Save & Connect, Esc = Cancel.
 - Fully keyboard-driven (Tab order, mnemonics).
 - `Ctrl+E` on a profile and `Ctrl+S` on a recent entry open the same dialog, pre-filled. (Plain letters
@@ -396,8 +406,8 @@ Use **WT JSON fragments** instead of editing `settings.json` with regex:
 
 - Write `%LOCALAPPDATA%\Microsoft\Windows Terminal\Fragments\WinSSH\winssh.json`.
 - One base profile `WinSSH` (opens the picker), plus **one WT profile per saved WinSSH profile**
-  (`commandline: "winssh.exe -p cb2-lab"`) so each device shows up in the WT dropdown and in
-  `wt -p "WinSSH: cb2-lab"`. (Implemented in M5 with `winssh.exe cb2-lab`, see `wt/Fragment`.)
+  (`commandline: "WinSSH.exe cb2-lab"`) so each device shows up in the WT dropdown and in
+  `wt -p "WinSSH: cb2-lab"` (see `wt/Fragment`).
 - WinSSH rewrites the fragment whenever profiles change (once installed with `--wt-install` or the
   installer). Uninstall deletes it.
 - WT reads fragments on start; user's own `settings.json` is never touched.
@@ -405,20 +415,33 @@ Use **WT JSON fragments** instead of editing `settings.json` with regex:
 
 ---
 
-## 8. More ideas (backlog, not v1)
+## 8. More ideas (backlog)
 
 Most useful for embedded / lab work first:
 
 1. **Auto-reconnect** when the device reboots (after a flash or SWU update): wait, retry with backoff,
-   reattach in the same tab.
-2. **Session log to file** with optional timestamps and ANSI stripped — easy to attach to a Jira ticket.
-3. **Timestamp prefix** on each output line (toggle).
-4. **Send-on-connect commands** per profile (e.g. `journalctl -f -u fc-transaction`).
+   reattach in the same tab. (Done in M6.)
+2. **Session log to file** with optional timestamps and ANSI stripped — easy to attach to a Jira ticket. (Done in M6.)
+3. **Timestamp prefix** on each output line (toggle). (Done in M6.)
+4. **Send-on-connect commands** per profile (e.g. `journalctl -f -u fc-transaction`). (Done in M6.)
 5. **Jump host / ProxyJump.**
 6. **Local port forwarding** (`-L`), e.g. to reach the CB2 local portal (`fc-portal`).
 7. **Broadcast input** to several sessions (multi-device test) — probably needs a different design.
 8. **Search/filter mode** (pause output and show only lines matching a rule).
 9. Shared core library with WinSerial; maybe WinSerial later reads the same `highlight.json`.
+
+Editing highlight rules (today: `highlight.json` by hand, reloaded while a session is open, with
+`--init-rules`, `--check-rules` and `--test-rules`):
+
+10. **"Edit rules…" button** next to **Highlight sets** in the profile dialog: opens `highlight.json`
+    in the default editor, after creating the starter file if there is none.
+11. **Pick rule sets** in the profile dialog from a checkbox list read from `highlight.json` (plus
+    `default`), instead of typing names; no more typos such as `journl`.
+12. **`Ctrl+]` `e` in a session**: opens `highlight.json` in the editor while the log is running;
+    saving it recolors the output at once, without reconnecting.
+
+A full Win32 rule editor (sets, rules, colors, preview) is left out until editing the JSON proves to
+be a real problem.
 
 ---
 
@@ -602,7 +625,7 @@ main thread (boost::asio io_context)                 input thread
       installed and run OK; uninstall removed the app folder, the PATH entry (other entries intact) and
       the WT fragment, and kept `%APPDATA%\WinSSH`. Not yet: the release workflow on GitHub (needs a
       tag on `main`).
-- [ ] README with screenshots/GIF.
+- [x] README with screenshots/GIF (demo GIF added for 1.0.0, `docs/images/winssh-demo.gif`).
 
 ### M5.1 — Release tagging (D11)
 
@@ -712,7 +735,35 @@ loaded (without Windows Terminal it runs `WinSSH.exe` directly). The offer no lo
       command key works with or without Ctrl; plain Backspace is `0x7f` in VT input mode, so unaffected.
       Manual test (2026-11-30, CB2 at 10.0.0.109): dialog box, `Ctrl+]` with and without Ctrl,
       `journalctl -f` continues after a reboot.
-- [ ] Then pick from backlog (section 8).
+
+### v0.3.0 release log
+
+| Tag | Date | Result |
+|---|---|---|
+| `v0.3.0-rc1` | 2026-11-30 | Published (pre-release): send-on-connect, Ctrl+letter command keys, installer first launch fix, new icon (#18-#21). |
+| `v0.3.0` | 2026-11-30 | **Published**, tested by hand on CB2. |
+
+### M7 — 1.0.0 release
+
+- [x] Independent docs review: docs fixed to match the code (this section, README, profiles.md,
+      highlight-rules.md, `--help`).
+- [x] Independent code review: bugs and hardening fixed before tagging 1.0.0 (#23). Left for
+      later: a possible false "host key changed" for the same host on another port, `channel_write`
+      returning 0 on a large paste (both need a real server), and refactoring (duplicated helpers,
+      the long `RunAttempt`).
+- [x] Demo GIF in the README.
+- [x] Profile dialog, new layout: **Name** first; **Profile ID** under it follows the name for new
+      profiles until edited (tooltip: used as `winssh <ID>`); **Host**/**Port**;
+      **Username**/**Keepalive (s)** (tooltip: what `0` means); **Sign in with** Key or agent /
+      Password, showing either **Key file** or **Password** with **Save password** under it.
+      Placeholders: `e.g. Raspberry Pi`, `from the name`, `e.g. 192.168.1.123`, `e.g. root`.
+      New profile field `auth` (`key` default; `password` skips keys and the agent) and `--auth`
+      (D12). Profiles with a saved password and no key file open as Password. Tests: 139 unit tests;
+      e2e on CB2 incl. `--auth password` asking for a password although `root` has a key. Manual
+      test of the dialog (2026-11-30).
+- Not tested yet, kept as known gaps for 1.0: a network switch with legacy algorithms,
+  keyboard-interactive and passphrase-protected keys against real servers (M1).
+- After 1.0: features only when daily use asks for them (backlog, section 8).
 
 ### 10.1 Branching and releases (D9)
 
@@ -745,7 +796,7 @@ loaded (without Windows Terminal it runs `WinSSH.exe` directly). The offer no lo
 |---|---|---|---|
 | D1 | In-process library (A) vs wrap `ssh.exe` (B) | **A** — in-process library; B only as fallback | 2026-11-26 |
 | D2 | libssh vs libssh2 | **libssh2** — Windows OpenSSH agent works, BSD-3 license (spike run 1, section 3.2) | 2026-11-26 |
-| D3 | Escape key | **`Ctrl+]`**, configurable | 2026-11-26 |
+| D3 | Escape key | **`Ctrl+]`** (fixed; a setting may come later) | 2026-11-26 |
 | D4 | Picker UI | **TUI picker** for choosing; **Win32 dialog** only for new/edit profile (section 6.3) | 2026-11-26 |
 | D5 | Regex engine | **PCRE2 (JIT)**: as fast as RE2, full Perl syntax, no abseil dependency (4.4) | 2026-11-26 |
 | D6 | Config format | JSON in `%APPDATA%\WinSSH\` | |
@@ -754,3 +805,4 @@ loaded (without Windows Terminal it runs `WinSSH.exe` directly). The offer no lo
 | D9 | Branching | `feature/*` → `develop` via PR; `develop` → `main` at release (see 10.1) | 2026-11-26 |
 | D10 | Versioning | From the release tag (`vX.Y.Z[-rcN]`), passed to CMake by CI; no bump commits | 2026-11-26 |
 | D11 | Tagging | `scripts/tag.ps1`: next version from Conventional Commits (or `-Bump`/`-Version`), `-Rc`, `-DryRun`; local or via `tag.yml` dispatch, which calls `release.yml` | 2026-11-26 |
+| D12 | Sign-in mode | Profile `auth`: `key` (default, OpenSSH order) or `password` (no keys, no agent); the dialog shows only the chosen mode's fields | 2026-11-30 |

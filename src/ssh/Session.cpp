@@ -109,6 +109,11 @@ void Session::Connect(const std::string &host, int port, std::chrono::seconds ti
     socket_.set_option(tcp::no_delay(true), ec); // interactive keystrokes
 }
 
+void Session::SetBlockingTimeout(std::chrono::milliseconds timeout)
+{
+    libssh2_session_set_timeout(session_, static_cast<long>(timeout.count()));
+}
+
 static std::string AllSupported(LIBSSH2_SESSION *session, int method)
 {
     const char **algs = nullptr;
@@ -124,7 +129,7 @@ static std::string AllSupported(LIBSSH2_SESSION *session, int method)
 void Session::Handshake(bool legacyAlgorithms)
 {
     libssh2_session_set_blocking(session_, 1);
-    libssh2_session_set_timeout(session_, 30000);
+    SetBlockingTimeout(kBlockingTimeout);
     const std::string pref = HostKeyPreference(session_, legacyAlgorithms);
     if (!pref.empty())
         libssh2_session_method_pref(session_, LIBSSH2_METHOD_HOSTKEY, pref.c_str());

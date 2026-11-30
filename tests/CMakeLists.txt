@@ -1,10 +1,12 @@
 find_package(Catch2 3 CONFIG REQUIRED)
 
 add_executable(winssh_tests
+    test_auth_mode.cpp
     test_command_line.cpp
     test_config.cpp
     test_console.cpp
     test_escape_keys.cpp
+    test_hardening.cpp
     test_highlight.cpp
     test_log.cpp
     test_on_connect.cpp

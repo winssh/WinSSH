@@ -21,6 +21,7 @@ struct AuthOptions
     std::string identityFile;           // -i; empty = default key files
     std::vector<std::string> keyFiles;  // filled by DefaultKeyFiles() when identityFile is empty
     bool useAgent = true;
+    bool usePublicKey = true; // false: password / keyboard-interactive only (no agent, no key files)
     int maxPasswordTries = 3;
     // Saved password (Windows Credential Manager), tried once before asking the user.
     const std::string *storedPassword = nullptr;

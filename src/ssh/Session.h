@@ -52,6 +52,11 @@ public:
     // Tell the server we are leaving and close the socket.
     void Disconnect(const char *reason);
 
+    // Timeout of blocking libssh2 calls (handshake, auth, channel close). The default is
+    // kBlockingTimeout; shorten it before tearing down a connection that may be hung.
+    void SetBlockingTimeout(std::chrono::milliseconds timeout);
+    static constexpr std::chrono::milliseconds kBlockingTimeout{30000};
+
 private:
     boost::asio::io_context &io_;
     boost::asio::ip::tcp::socket socket_;

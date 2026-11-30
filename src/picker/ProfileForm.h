@@ -17,6 +17,9 @@ struct ProfileForm
     std::string host;
     std::string port = "22";
     std::string user;
+    // Sign in with keys (identityFile; empty = default keys and agent) or with a password
+    // (password, savePassword). The fields of the other mode are not saved.
+    config::AuthMode auth = config::AuthMode::Key;
     std::string identityFile;
     bool savePassword = false;
     std::string password; // typed in the dialog (optional); wipe after use
@@ -60,7 +63,12 @@ std::optional<FormError> ValidateForm(const ProfileForm &form, const std::vector
 // Builds the profile from a valid form. `original` keeps fields the dialog does not show.
 config::Profile ProfileFromForm(const ProfileForm &form, const config::Profile *original);
 
-// A profile id derived from a host name, e.g. "10.0.0.108" -> "10.0.0.108", "my host" -> "my-host".
-std::string SuggestId(const std::string &host, const std::vector<config::Profile> &existing);
+// A unique profile id derived from a name or host, e.g. "10.0.0.108" -> "10.0.0.108",
+// "CB2 lab unit" -> "CB2-lab-unit". Runs of other characters become one '-'.
+std::string SuggestId(const std::string &nameOrHost, const std::vector<config::Profile> &existing);
+
+// The dialog's sign-in mode for a profile: password when the profile says so, or when it keeps a
+// saved password and names no key file (profiles from before the "auth" field).
+config::AuthMode FormAuthMode(const config::Profile &profile);
 
 } // namespace winssh::picker

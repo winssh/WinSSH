@@ -45,9 +45,23 @@ is **Save & Connect**, `Esc` cancels.
 
 - **Connect** uses the values once without saving them (a password typed here is used once).
 - **Save** stores the profile and goes back to the picker.
-- **Save password** keeps the typed password in Windows Credential Manager. Leave the password field
+- **Name** is what the picker and the tab title show.
+- **Profile ID** is what you type on the command line (`winssh Raspberry-Pi`); hover over it for
+  help. For a new profile it follows the name (or the host, while the name is empty), so
+  `Raspberry Pi` gives `Raspberry-Pi`, until you type your own. Editing a profile keeps its ID when
+  you change the name, so commands, Windows Terminal entries and saved passwords keep working.
+- **Username** empty means your Windows user name. **Keepalive (s)** sits next to it; hover over it
+  for what `0` means.
+- **Sign in with** picks one way:
+  - **Key or agent** shows **Key file** (empty: your default keys `~/.ssh/id_*` and the SSH agent).
+    If the server does not accept a key, WinSSH asks for a password; it is not saved.
+  - **Password** skips keys and the agent, and shows **Password** with **Save password** under it.
+    Use it for switches and routers that refuse a login after too many key attempts.
+- **Save password** keeps the password in Windows Credential Manager. Leave the password field
   empty to keep a password that is already saved; untick the box to remove it.
-- Leaving **Profile ID** empty and typing a host fills in an ID from the host name.
+- Only the chosen way is saved: switching to **Key or agent** removes a saved password, and
+  switching to **Password** clears the key file.
+- A profile from before 1.0 that has a saved password and no key file opens as **Password**.
 
 ## Commands
 
@@ -62,11 +76,16 @@ winssh --delete cb2-lab                                 # also removes its saved
 winssh --import-ssh-config                              # add profiles from ~/.ssh/config
 ```
 
+`journal` is a rule set from the starter file that `winssh --init-rules` creates
+([highlight-rules.md](highlight-rules.md)); only `default` is built in.
+
 A destination without `@`, `:` or `[` that matches a profile id (not case-sensitive) opens the
 profile. Anything else is a host name: `root@cb2-lab` connects to the host `cb2-lab`.
 
-`--save` again with the same id updates the host, port and user, and changes only the options you
-give; other fields stay as they are.
+`--save` again with the same id sets the host and port (22 if you leave it out), sets the user only
+if you give one, and changes only the options you give; other fields stay as they are. Switches such
+as `--save-password` or `--legacy-algorithms` can only be turned on this way; turn them off in the
+profile dialog (`Ctrl+E`) or in `profiles.json`.
 
 ## profiles.json
 
@@ -80,12 +99,12 @@ give; other fields stay as they are.
       "host": "10.0.0.108",
       "port": 22,
       "user": "root",
-      "identityFile": "~/.ssh/fc_ed25519",
-      "savePassword": true,
+      "identityFile": "~/.ssh/lab_ed25519",
       "highlight": ["default", "journal"],
       "keepAliveSec": 30,
       "hostKeyPolicy": "warn-on-change",
       "legacyAlgorithms": false,
+      "wtTab": { "color": "#2d7d46" },
       "autoReconnect": true,
       "log": { "enabled": true, "timestamps": true },
       "screenTimestamps": false,
@@ -97,11 +116,12 @@ give; other fields stay as they are.
 
 | Field | Default | Meaning |
 |---|---|---|
-| `id` | required | 1-64 letters, digits, `.`, `_`, `-` |
+| `id` | required | 1-64 letters, digits, `.`, `_`, `-`; not starting with `-` |
 | `name` | `id` | Shown in the tab title and lists |
 | `host` | required | Host name or IP address |
 | `port` | `22` | |
 | `user` | your Windows user name | |
+| `auth` | `key` | `key`: agent and key files first, then a password if the server asks. `password`: skip keys and the agent (`--auth password`) |
 | `identityFile` | `~/.ssh/id_ed25519`, `id_ecdsa`, `id_rsa` | Private key file (`~` = your profile folder) |
 | `savePassword` | `false` | Keep the password in Windows Credential Manager (see below) |
 | `highlight` | `["default"]` | Highlight rule sets ([highlight-rules.md](highlight-rules.md)) |
@@ -112,6 +132,7 @@ give; other fields stay as they are.
 | `log` | off | `{ "enabled": true }` logs every session of this profile to a file; `"timestamps": false` leaves out the times in the file (see below) |
 | `screenTimestamps` | `false` | Show the time at the start of each output line on screen (see below) |
 | `onConnect` | none | Commands typed into the shell after connecting and after each reconnect (see below) |
+| `wtTab` | none | `{ "color": "#rrggbb" }`: tab color of this profile's Windows Terminal entry |
 
 Comments are allowed. Fields WinSSH does not know are kept when it rewrites the file. If the file
 has errors, `--save`, `--delete` and `--import-ssh-config` refuse to change it, so nothing is lost.
@@ -127,7 +148,7 @@ WinSSH stays open when the connection drops, for example while a device reboots 
 [winssh] reconnected to root@10.0.0.108
 ```
 
-- Retries wait 1, 2, 4, 8, then 10 s, until the host answers. `Enter` retries now; `Esc`, `q` or
+- Retries wait 1, 2, 4, 8, then 10 s, until the host answers. `Enter` or `r` retries now; `Esc`, `q` or
   `Ctrl+C` stops (exit code 255).
 - It also waits for a host that is not up yet when WinSSH starts.
 - Not retried: a normal `exit` (WinSSH ends with the shell's exit code), `Ctrl+] x`, a failed login,
@@ -135,7 +156,8 @@ WinSSH stays open when the connection drops, for example while a device reboots 
 - A shell killed by a signal (e.g. during shutdown) counts as a drop and is reconnected.
 - If the connection dropped inside vim, less or htop, the terminal is put back to normal first.
 - Reconnecting sessions send a keepalive every 15 s when `keepAliveSec` is not set, so a device that
-  disappears without closing the connection is noticed. `--keepalive 0` turns that off.
+  disappears without closing the connection is noticed. `--keepalive 0` turns that off for one
+  connection (a profile's `"keepAliveSec": 0` means not set, so the 15 s keepalive stays).
 - Without automatic reconnect, `Ctrl+] r` still reconnects once, on request.
 
 ## Session log and timestamps
@@ -200,13 +222,15 @@ winssh --no-on-connect cb2                                           # without t
 With `savePassword: true` (or `--save-password`):
 
 1. The first time password or keyboard-interactive login works, the typed password is saved in
-   Windows Credential Manager as `WinSSH:<profile-id>`. It is never written to a file.
+   Windows Credential Manager as `WinSSH:<profile-id>`. It is never written to a file. When the
+   server asks for two hidden answers (a password and a verification code), nothing is saved.
 2. Next time WinSSH tries the saved password first. If the server rejects it (the password changed),
    WinSSH asks again and saves the new one.
 3. `winssh --delete <id>` removes it. You can also remove it in Control Panel → Credential Manager →
    Windows Credentials.
 
-Key and agent login are always tried before a password.
+With `"auth": "key"` (the default), key and agent login are tried before a password. With
+`"auth": "password"` they are skipped.
 
 ## Host key policy
 

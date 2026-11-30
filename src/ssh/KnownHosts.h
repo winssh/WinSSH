@@ -29,7 +29,11 @@ std::string DefaultKnownHostsPath();
 std::string KnownHostsName(const std::string &host, int port);
 
 // Lines libssh2 cannot parse (e.g. @cert-authority) are skipped instead of failing the whole file.
+// A known_hosts file that exists but cannot be read, or a key marked @revoked, is an Error.
 HostKeyCheck CheckKnownHost(LIBSSH2_SESSION *session, const std::string &host, int port, const std::string &path);
+
+// True when `knownHostsText` has an "@revoked" line for this key (base64 without '=' padding).
+bool IsRevokedKey(const std::string &knownHostsText, const std::string &keyBase64);
 
 // Appends one line for the server's current key. Never rewrites existing lines.
 bool AddKnownHost(LIBSSH2_SESSION *session, const std::string &host, int port, const std::string &path,
