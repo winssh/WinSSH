@@ -88,7 +88,8 @@ give; other fields stay as they are.
       "legacyAlgorithms": false,
       "autoReconnect": true,
       "log": { "enabled": true, "timestamps": true },
-      "screenTimestamps": false
+      "screenTimestamps": false,
+      "onConnect": ["journalctl -f -u fc-transaction"]
     }
   ]
 }
@@ -110,6 +111,7 @@ give; other fields stay as they are.
 | `autoReconnect` | `false` | Reconnect in the same tab when the connection drops (see below) |
 | `log` | off | `{ "enabled": true }` logs every session of this profile to a file; `"timestamps": false` leaves out the times in the file (see below) |
 | `screenTimestamps` | `false` | Show the time at the start of each output line on screen (see below) |
+| `onConnect` | none | Commands typed into the shell after connecting and after each reconnect (see below) |
 
 Comments are allowed. Fields WinSSH does not know are kept when it rewrites the file. If the file
 has errors, `--save`, `--delete` and `--import-ssh-config` refuse to change it, so nothing is lost.
@@ -173,6 +175,25 @@ Two separate settings:
 | In a session | `Ctrl+]` then `t` | (fixed for the log file once it starts) |
 
 `--save` stores these flags in the profile like the other options.
+
+## Commands after connecting
+
+`onConnect` lists commands that WinSSH types into the shell, each followed by `Enter`, as if you
+typed them:
+
+```powershell
+winssh --save cb2 --reconnect --on-connect "journalctl -f -u fc-transaction" root@10.0.0.109
+winssh --on-connect "cd /var/log" --on-connect "ls -lt | head" cb2   # instead of the profile's, this time
+winssh --no-on-connect cb2                                           # without them, this time
+```
+
+- They are typed once the shell is ready: when the server has been quiet for 0.3 s after its
+  first output (the prompt), at the latest 3 s after the shell starts.
+- They are typed again after every reconnect, so a log you follow (`journalctl -f`, `tail -f`)
+  continues after a device reboot.
+- In the dialog: **Commands after connecting**, one per line.
+- One line per command. They are saved as plain text in `profiles.json`: never put a password there.
+- `Ctrl+] i` shows how many commands the session has.
 
 ## Saved passwords
 

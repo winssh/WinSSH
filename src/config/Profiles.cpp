@@ -19,7 +19,7 @@ using nlohmann::json;
 const std::set<std::string> kKnownFields = {"id",           "name",          "host",         "port",
                                             "user",         "identityFile",  "savePassword", "highlight",
                                             "keepAliveSec", "hostKeyPolicy", "legacyAlgorithms",
-                                            "autoReconnect", "log", "screenTimestamps"};
+                                            "autoReconnect", "log", "screenTimestamps", "onConnect"};
 
 bool EqualsNoCase(std::string_view a, std::string_view b)
 {
@@ -148,6 +148,20 @@ ProfileFile ParseProfiles(std::string_view text)
             p.logEnabled = l.value("enabled", false);
             p.logTimestamps = l.value("timestamps", true);
         }
+        if (j.contains("onConnect"))
+        {
+            const json &c = j["onConnect"];
+            const auto isLine = [](const json &v) {
+                return v.is_string() && v.get<std::string>().find_first_of("\r\n") == std::string::npos;
+            };
+            if (!c.is_array() || !std::all_of(c.begin(), c.end(), isLine))
+            {
+                pf.errors.push_back(where + ": \"onConnect\" must be an array of commands, one line each");
+                continue;
+            }
+            for (const json &v : c)
+                p.onConnect.push_back(v.get<std::string>());
+        }
         if (j.contains("hostKeyPolicy"))
         {
             const auto policy = j["hostKeyPolicy"].is_string()
@@ -242,6 +256,8 @@ std::string SerializeProfiles(const std::vector<Profile> &profiles)
             j["screenTimestamps"] = true;
         if (p.logEnabled || !p.logTimestamps)
             j["log"] = {{"enabled", p.logEnabled}, {"timestamps", p.logTimestamps}};
+        if (!p.onConnect.empty())
+            j["onConnect"] = p.onConnect;
         if (!p.extraJson.empty())
         {
             const json extra = json::parse(p.extraJson, nullptr, false);

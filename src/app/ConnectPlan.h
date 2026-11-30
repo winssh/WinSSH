@@ -28,7 +28,11 @@ struct ConnectPlan
     bool logEnabled = false;       // session log from the start
     bool logTimestamps = true;     // timestamps in the log file
     bool screenTimestamps = false; // timestamps on screen from the start
+    std::vector<std::string> onConnect; // commands typed into the shell after each (re)connect
 };
+
+// What is typed into the shell for the on-connect commands: each command followed by Enter (CR).
+std::string OnConnectInput(const std::vector<std::string> &commands);
 
 // Keepalive used for reconnecting sessions when none is set, so a dead connection is noticed.
 constexpr int kReconnectKeepAliveSec = 15;

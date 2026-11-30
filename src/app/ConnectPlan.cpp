@@ -27,6 +27,7 @@ ConnectPlan ResolveConnect(const cli::Options &o, const std::vector<config::Prof
         plan.logEnabled = p->logEnabled;
         plan.logTimestamps = p->logTimestamps;
         plan.screenTimestamps = p->screenTimestamps;
+        plan.onConnect = p->onConnect;
     }
     else
     {
@@ -58,6 +59,10 @@ ConnectPlan ResolveConnect(const cli::Options &o, const std::vector<config::Prof
         plan.screenTimestamps = true;
     if (o.logNoTimestamps)
         plan.logTimestamps = false;
+    if (!o.onConnect.empty())
+        plan.onConnect = o.onConnect; // replaces the profile's commands
+    if (o.noOnConnect)
+        plan.onConnect.clear();
     // A dead connection (device rebooted without closing TCP) is only noticed when something is
     // sent; keepalives make that happen. Explicit --keepalive 0 is respected.
     if (plan.reconnect && plan.keepAliveSec == 0 && !o.keepAliveSec)
@@ -99,7 +104,20 @@ config::Profile ProfileFromOptions(const cli::Options &o, const config::Profile 
         p.screenTimestamps = true;
     if (o.logNoTimestamps)
         p.logTimestamps = false;
+    if (!o.onConnect.empty())
+        p.onConnect = o.onConnect;
+    if (o.noOnConnect)
+        p.onConnect.clear();
     return p;
+}
+
+std::string OnConnectInput(const std::vector<std::string> &commands)
+{
+    std::string input;
+    for (const std::string &c : commands)
+        if (!c.empty())
+            input += c + "\r";
+    return input;
 }
 
 } // namespace winssh::app

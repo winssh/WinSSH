@@ -10,6 +10,8 @@
 
 #include <boost/asio/post.hpp>
 
+#include <algorithm>
+
 #include <libssh2.h>
 
 namespace winssh::app
@@ -21,8 +23,20 @@ Bridge::Bridge(asio::io_context &io, ssh::Session &session, LIBSSH2_CHANNEL *cha
                console::OutputWriter &output, highlight::Highlighter *highlighter, RulesSource *rules,
                std::string info)
     : io_(io), session_(session), channel_(channel), output_(output), highlighter_(highlighter), rules_(rules),
-      info_(std::move(info)), flushTimer_(io), rulesTimer_(io), keepAliveTimer_(io)
+      info_(std::move(info)), flushTimer_(io), rulesTimer_(io), keepAliveTimer_(io), onConnectTimer_(io)
 {
+}
+
+void Bridge::ArmOnConnect(std::chrono::steady_clock::time_point when)
+{
+    onConnectTimer_.expires_at(when); // cancels a previous wait
+    onConnectTimer_.async_wait([this](const boost::system::error_code &ec) {
+        if (ec || done_ || onConnect_.empty())
+            return;
+        pendingInput_ += onConnect_;
+        onConnect_.clear();
+        Pump();
+    });
 }
 
 bool Bridge::Run(console::InputReader &input)
@@ -48,6 +62,11 @@ bool Bridge::Run(console::InputReader &input)
         });
 
     asio::post(io_, [this] { Pump(); });
+    if (!onConnect_.empty())
+    {
+        onConnectDeadline_ = std::chrono::steady_clock::now() + kOnConnectMaxWait;
+        ArmOnConnect(onConnectDeadline_);
+    }
     ScheduleRulesCheck();
     if (keepAliveSec_ > 0)
     {
@@ -152,6 +171,8 @@ void Bridge::WriteRemote(std::string_view bytes)
 {
     if (log_)
         log_->Write(bytes); // the server's own bytes, before our colors
+    if (!onConnect_.empty())
+        ArmOnConnect((std::min)(std::chrono::steady_clock::now() + kOnConnectQuiet, onConnectDeadline_));
     if (!highlighter_)
     {
         output_.Write(stamper_->Process(bytes));
@@ -334,6 +355,7 @@ void Bridge::Finish(bool ok, std::string error)
     flushTimer_.cancel();
     rulesTimer_.cancel();
     keepAliveTimer_.cancel();
+    onConnectTimer_.cancel();
     work_.reset();
     io_.stop();
 }
