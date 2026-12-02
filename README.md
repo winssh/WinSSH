@@ -122,8 +122,14 @@ Windows Terminal remembers every fragment entry it has seen. If a profile id com
 was deleted (added again, imported, or another profile renamed to it), Terminal would take the
 entry as deleted by you and hide it. Only then WinSSH adds the small entry Terminal itself keeps
 for it to `settings.json` (a copy of the file is saved as `settings.json.winssh.bak` first); the
-rest of the file is left as it is. An entry you delete in Terminal's settings stays deleted. If an
-entry is still missing from the menu, run `winssh --wt-uninstall` and then `winssh --wt-install`.
+rest of the file is left as it is. An entry you delete in Terminal's settings stays deleted.
+
+Terminal also keeps the name an entry had when it first saw it. So when you change a profile's
+name, WinSSH sets the new name in that entry too. A name you give an entry in Terminal's settings
+stays until you change the WinSSH profile's name.
+
+If an entry is still missing from the menu or has an old name, run `winssh --wt-uninstall` and then
+`winssh --wt-install`.
 
 > **Note:** after uninstalling (or `--wt-uninstall`, or deleting a profile), the WinSSH entries can stay
 > in the taskbar jump list (right-click on Windows Terminal), even after a reboot. Open Windows

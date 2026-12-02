@@ -11,8 +11,14 @@
 // the GUID and settings.json has no entry for it. A profile that stays in the fragment is never
 // touched, so one the user deleted in Terminal's settings stays deleted.
 //
-// The rest of settings.json is kept byte for byte (comments, formatting, order): the stub is
-// inserted into the text, the file is not re-serialized.
+// Terminal also copies the profile's name into the stub the first time it sees it, and from then on
+// the stub's name wins over the fragment's. The GUID comes from the profile id, so a WinSSH profile
+// whose name changed would keep its old name in the menu. So when an entry's name changes in the
+// fragment, and only then, the stub's "name" is set to the new one. A name the user gave the entry
+// in Terminal's settings is kept until the WinSSH profile's name changes.
+//
+// The rest of settings.json is kept byte for byte (comments, formatting, order): the text is
+// edited in place, the file is not re-serialized.
 #pragma once
 
 #include <filesystem>
@@ -35,14 +41,27 @@ struct StubEdit
 // unless an entry with that guid is there already (maybe hidden by the user: kept as it is).
 StubEdit AddFragmentStub(std::string_view settingsJson, std::string_view guid, std::string_view name);
 
-// True if state.json lists guid in "generatedProfiles".
-bool StateRemembersProfile(std::string_view stateJson, std::string_view guid);
-
 struct FragmentEntry
 {
     std::string guid;
     std::string name;
 };
+
+struct StubRename
+{
+    bool ok = false;                   // the text was understood
+    std::vector<std::string> renamed;  // new names of the stubs that were changed
+    std::string text;                  // the new content (ok == true)
+    std::string error;                 // ok == false: why (the file must not be changed)
+};
+
+// Sets "name" of every stub with "source": "WinSSH" whose guid (any case) is in `entries` to the
+// entry's name. Stubs without a "name", entries of another source, and other GUIDs are left alone;
+// nothing is added or removed.
+StubRename RenameFragmentStubs(std::string_view settingsJson, const std::vector<FragmentEntry> &entries);
+
+// True if state.json lists guid in "generatedProfiles".
+bool StateRemembersProfile(std::string_view stateJson, std::string_view guid);
 
 // The {guid, name} of each profile in a fragment written by BuildFragment; empty if it is not one.
 std::vector<FragmentEntry> FragmentEntries(std::string_view fragmentJson);
@@ -50,19 +69,25 @@ std::vector<FragmentEntry> FragmentEntries(std::string_view fragmentJson);
 // Entries of `now` whose guid is not in `before` (GUIDs compared without case).
 std::vector<FragmentEntry> NewEntries(const std::vector<FragmentEntry> &before, const std::vector<FragmentEntry> &now);
 
+// Entries of `now` whose guid is in `before` with another name.
+std::vector<FragmentEntry> RenamedEntries(const std::vector<FragmentEntry> &before,
+                                          const std::vector<FragmentEntry> &now);
+
 // settings.json of each Windows Terminal variant that exists (Store, Preview, unpackaged), or only
 // %WINSSH_WT_SETTINGS% when set (tests). state.json is the file next to it.
 std::vector<std::filesystem::path> SettingsPaths();
 
-// For each settings.json: adds the stubs of the given entries that Terminal would hide (see above).
-// A file is only rewritten when a stub was added, after a copy of it next to it
-// (settings.json.winssh.bak). Returns the names of the profiles put back, and an error message for
-// files that could not be read or changed (empty when all went well).
-struct StubRestore
+// For each settings.json: adds the stubs of `added` entries that Terminal would hide, and sets the
+// stub names of `renamed` entries (see above). A file is only rewritten when something changed,
+// after a copy of it next to it (settings.json.winssh.bak). Returns the names of the entries put
+// back and renamed, and an error message for files that could not be read or changed (empty when
+// all went well).
+struct StubUpdate
 {
     std::vector<std::string> restored;
+    std::vector<std::string> renamed;
     std::string error;
 };
-StubRestore RestoreForgottenStubs(const std::vector<FragmentEntry> &entries);
+StubUpdate UpdateTerminalStubs(const std::vector<FragmentEntry> &added, const std::vector<FragmentEntry> &renamed);
 
 } // namespace winssh::wt

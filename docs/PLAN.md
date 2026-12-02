@@ -418,6 +418,12 @@ Use **WT JSON fragments** instead of editing `settings.json` with regex:
   remembers it and `settings.json` has none (`wt/TerminalSettings`, text insertion, backup
   `settings.json.winssh.bak`). GUIDs that stay in the fragment are never touched, so a profile
   deleted in WT's settings stays deleted. Same fix as WinSerial 2.0 (its picker stub).
+- WT also copies the entry's name into its stub the first time it sees it, and from then on the
+  stub's name wins over the fragment's (same GUID after a profile's name changes, so the menu kept
+  the old name). When an entry's name changes in the fragment, WinSSH sets the stub's `"name"` to
+  it (stubs with `"source": "WinSSH"` only, same text edit and backup). Unlike WinSerial (#33, its
+  name always wins), a name the user gave the entry in WT is kept until the WinSSH profile's name
+  changes. Without an old fragment (`--wt-install` after `--wt-uninstall`) every name is set.
 - Use stable GUIDs per profile (derive from profile id) so WT keeps user overrides across rewrites.
 
 ---

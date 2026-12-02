@@ -109,6 +109,11 @@ std::filesystem::path FragmentPath()
     return FragmentDir() / L"winssh.json";
 }
 
+std::string EntryName(const config::Profile &profile)
+{
+    return "WinSSH: " + (profile.name.empty() ? profile.id : profile.name);
+}
+
 std::string BuildFragment(const std::vector<config::Profile> &profiles, const std::filesystem::path &exePath)
 {
     const std::string exe = util::WideToUtf8(exePath.wstring());
@@ -123,7 +128,7 @@ std::string BuildFragment(const std::vector<config::Profile> &profiles, const st
     for (const auto &p : profiles)
     {
         json wtp = {{"guid", ProfileGuid(p.id)},
-                    {"name", "WinSSH: " + (p.name.empty() ? p.id : p.name)},
+                    {"name", EntryName(p)},
                     {"commandline", quoted + " " + p.id}, // ids contain no spaces or quotes
                     {"icon", exe},
                     {"hidden", false}};
@@ -151,8 +156,8 @@ std::filesystem::path CurrentExePath()
 
 bool WriteFragment(const std::vector<config::Profile> &profiles, std::string *error, std::string *note)
 {
-    // GUIDs already in the fragment: Terminal knows them, and a missing stub for one of those is a
-    // deletion by the user, to be kept.
+    // Entries already in the fragment: Terminal knows them. A missing stub for one of those is a
+    // deletion by the user, and a stub name that differs is a name the user gave: both are kept.
     std::vector<FragmentEntry> before;
     if (const auto old = config::ReadTextFile(FragmentPath()))
         before = FragmentEntries(*old);
@@ -161,17 +166,23 @@ bool WriteFragment(const std::vector<config::Profile> &profiles, std::string *er
     if (!config::WriteTextFileAtomic(FragmentPath(), text, error))
         return false;
 
-    // After the fragment, so Terminal finds the profile when it reloads settings.json.
-    const StubRestore r = RestoreForgottenStubs(NewEntries(before, FragmentEntries(text)));
+    // After the fragment, so Terminal finds the profiles when it reloads settings.json. Without an
+    // old fragment (first --wt-install, or after --wt-uninstall) every name is set, which also
+    // fixes stubs left with old names.
+    const std::vector<FragmentEntry> now = FragmentEntries(text);
+    const StubUpdate r = UpdateTerminalStubs(NewEntries(before, now), before.empty() ? now : RenamedEntries(before, now));
     if (note)
     {
         note->clear();
-        if (!r.restored.empty())
-        {
-            *note = "shown again in Windows Terminal:";
-            for (size_t i = 0; i < r.restored.size(); ++i)
-                *note += (i ? ", " : " ") + r.restored[i];
-        }
+        auto add = [&](const char *what, const std::vector<std::string> &names) {
+            if (names.empty())
+                return;
+            *note += (note->empty() ? "" : "; ") + std::string(what);
+            for (size_t i = 0; i < names.size(); ++i)
+                *note += (i ? ", " : " ") + names[i];
+        };
+        add("shown again in Windows Terminal:", r.restored);
+        add("renamed in Windows Terminal:", r.renamed);
         if (!r.error.empty())
             *note += (note->empty() ? "" : "; ") + std::string("could not update Windows Terminal's settings: ") + r.error;
     }

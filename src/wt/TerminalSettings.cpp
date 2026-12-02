@@ -292,7 +292,8 @@ const Node *ProfileList(const Node &root)
 // A JSON string literal. Names come from profiles.json and may hold any character.
 std::string JsonString(std::string_view s)
 {
-    return nlohmann::json(std::string(s)).dump();
+    // Control characters escaped; invalid UTF-8 replaced instead of throwing.
+    return nlohmann::json(std::string(s)).dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
 }
 
 // The file as it is on disk (BOM and line ends included), so it can be written back unchanged.
@@ -365,6 +366,53 @@ StubEdit AddFragmentStub(std::string_view settingsJson, std::string_view guid, s
     return r;
 }
 
+StubRename RenameFragmentStubs(std::string_view settingsJson, const std::vector<FragmentEntry> &entries)
+{
+    StubRename r;
+    Parser parser(settingsJson);
+    const auto root = parser.ParseDocument();
+    if (!root)
+    {
+        r.error = "not valid JSON (" + parser.Error() + ")";
+        return r;
+    }
+    r.ok = true;
+    r.text = std::string(settingsJson);
+    const Node *list = ProfileList(*root);
+    if (!list)
+        return r;
+
+    // Name strings to replace, in file order; replaced from the end so earlier offsets stay valid.
+    std::vector<std::pair<const Node *, const std::string *>> edits;
+    for (const auto &item : list->items)
+    {
+        if (item.kind != Node::Kind::Object)
+            continue;
+        const Node *source = item.Member("source");
+        const Node *guid = item.Member("guid");
+        const Node *name = item.Member("name");
+        if (!source || source->kind != Node::Kind::String || source->string != "WinSSH" || !guid ||
+            guid->kind != Node::Kind::String || !name || name->kind != Node::Kind::String)
+            continue;
+        const std::string g = Lower(guid->string);
+        for (const auto &e : entries)
+        {
+            if (Lower(e.guid) == g)
+            {
+                if (name->string != e.name)
+                {
+                    edits.emplace_back(name, &e.name);
+                    r.renamed.push_back(e.name);
+                }
+                break;
+            }
+        }
+    }
+    for (auto it = edits.rbegin(); it != edits.rend(); ++it)
+        r.text.replace(it->first->begin, it->first->end - it->first->begin, JsonString(*it->second));
+    return r;
+}
+
 bool StateRemembersProfile(std::string_view stateJson, std::string_view guid)
 {
     Parser parser(stateJson);
@@ -416,6 +464,21 @@ std::vector<FragmentEntry> NewEntries(const std::vector<FragmentEntry> &before, 
     return out;
 }
 
+std::vector<FragmentEntry> RenamedEntries(const std::vector<FragmentEntry> &before,
+                                          const std::vector<FragmentEntry> &now)
+{
+    std::vector<FragmentEntry> out;
+    for (const auto &e : now)
+    {
+        const std::string g = Lower(e.guid);
+        const auto old =
+            std::find_if(before.begin(), before.end(), [&](const FragmentEntry &b) { return Lower(b.guid) == g; });
+        if (old != before.end() && old->name != e.name)
+            out.push_back(e);
+    }
+    return out;
+}
+
 std::vector<std::filesystem::path> SettingsPaths()
 {
     std::vector<std::filesystem::path> out;
@@ -442,10 +505,24 @@ std::vector<std::filesystem::path> SettingsPaths()
     return out;
 }
 
-StubRestore RestoreForgottenStubs(const std::vector<FragmentEntry> &entries)
+namespace
 {
-    StubRestore result;
-    if (entries.empty())
+
+void AddUnique(std::vector<std::string> &to, std::vector<std::string> &from)
+{
+    for (auto &name : from)
+    {
+        if (std::find(to.begin(), to.end(), name) == to.end())
+            to.push_back(std::move(name));
+    }
+}
+
+} // namespace
+
+StubUpdate UpdateTerminalStubs(const std::vector<FragmentEntry> &added, const std::vector<FragmentEntry> &renamed)
+{
+    StubUpdate result;
+    if (added.empty() && renamed.empty())
         return result;
     auto addError = [&](const std::filesystem::path &path, const std::string &what) {
         if (!result.error.empty())
@@ -454,38 +531,43 @@ StubRestore RestoreForgottenStubs(const std::vector<FragmentEntry> &entries)
     };
     for (const auto &path : SettingsPaths())
     {
-        const auto state = ReadBytes(path.parent_path() / L"state.json");
-        if (!state)
-            continue; // Terminal has not run yet: it hides nothing
         const auto bytes = ReadBytes(path);
         if (!bytes)
         {
             std::error_code ec;
             if (std::filesystem::exists(path, ec))
                 addError(path, "cannot read the file");
-            continue;
+            continue; // no Terminal settings yet: Terminal writes its stubs with the current names
         }
-        std::string text = *bytes;
-        std::vector<std::string> added;
-        for (const auto &e : entries)
+
+        // Names first: a stub put back below already has the new name.
+        const StubRename rename = RenameFragmentStubs(*bytes, renamed);
+        if (!rename.ok)
         {
-            if (!StateRemembersProfile(*state, e.guid))
-                continue; // new to Terminal: it adds the stub itself
-            const StubEdit edit = AddFragmentStub(text, e.guid, e.name);
-            if (!edit.ok)
+            addError(path, rename.error + "; it was not changed");
+            continue;
+        }
+        std::string text = rename.text;
+        std::vector<std::string> renamedHere = rename.renamed;
+
+        std::vector<std::string> restoredHere;
+        if (const auto state = ReadBytes(path.parent_path() / L"state.json"))
+        {
+            for (const auto &e : added)
             {
-                addError(path, edit.error + "; it was not changed");
-                added.clear();
-                break;
-            }
-            if (edit.added)
-            {
-                text = edit.text;
-                added.push_back(e.name);
+                if (!StateRemembersProfile(*state, e.guid))
+                    continue; // new to Terminal: it adds the stub itself
+                const StubEdit edit = AddFragmentStub(text, e.guid, e.name);
+                if (edit.added)
+                {
+                    text = edit.text;
+                    restoredHere.push_back(e.name);
+                }
             }
         }
-        if (added.empty())
+        if (renamedHere.empty() && restoredHere.empty())
             continue;
+
         std::filesystem::path backup = path;
         backup += L".winssh.bak";
         std::string error;
@@ -496,11 +578,8 @@ StubRestore RestoreForgottenStubs(const std::vector<FragmentEntry> &entries)
             addError(path, error);
         else
         {
-            for (auto &name : added)
-            {
-                if (std::find(result.restored.begin(), result.restored.end(), name) == result.restored.end())
-                    result.restored.push_back(std::move(name));
-            }
+            AddUnique(result.restored, restoredHere);
+            AddUnique(result.renamed, renamedHere);
         }
     }
     return result;
