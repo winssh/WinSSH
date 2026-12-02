@@ -410,7 +410,14 @@ Use **WT JSON fragments** instead of editing `settings.json` with regex:
   `wt -p "WinSSH: cb2-lab"` (see `wt/Fragment`).
 - WinSSH rewrites the fragment whenever profiles change (once installed with `--wt-install` or the
   installer). Uninstall deletes it.
-- WT reads fragments on start; user's own `settings.json` is never touched.
+- WT reads fragments on start. User's own `settings.json` is only touched in one case: WT lists
+  every fragment profile it has seen in `state.json` ("generatedProfiles") and drops its stub from
+  `settings.json` when the profile leaves the fragment. When the same GUID comes back (a profile id
+  used again), WT finds it in `state.json` without a stub, takes it as deleted by the user and hides
+  it for good. So when a GUID **enters** the fragment, WinSSH puts that stub back if `state.json`
+  remembers it and `settings.json` has none (`wt/TerminalSettings`, text insertion, backup
+  `settings.json.winssh.bak`). GUIDs that stay in the fragment are never touched, so a profile
+  deleted in WT's settings stays deleted. Same fix as WinSerial 2.0 (its picker stub).
 - Use stable GUIDs per profile (derive from profile id) so WT keeps user overrides across rewrites.
 
 ---
@@ -676,7 +683,15 @@ Lessons:
 
 Found while testing: after uninstalling, Windows Terminal kept its `settings.json` stubs for the
 WinSSH fragment profiles, so they stayed in the taskbar jump list (even after a reboot). Saving
-Windows Terminal's Settings once removes them; WinSSH still never edits `settings.json` (README note).
+Windows Terminal's Settings once removes them (README note).
+
+Found 2026-12-02: "WinSSH: CB2" was in the picker and in the fragment but not in WT's menu. Its GUID
+was in `state.json` ("generatedProfiles") with no stub in `settings.json`, so WT hid it as deleted by
+the user (profile id `cb2` used again after it had left the fragment). Likely cause: `tests/e2e/run.ps1`
+ran `--save e2e` with the real fragment installed, which rewrote it with only `e2e`. Fixed: stubs of
+GUIDs entering the fragment are put back (section 7); e2e points `WINSSH_WT_FRAGMENTS_DIR` and
+`WINSSH_WT_SETTINGS` into `build\e2e-wt`. An entry already hidden comes back with `--wt-uninstall`
+then `--wt-install` (no old fragment, so every GUID is new).
 
 Found after v0.2.0: "Open WinSSH in Windows Terminal" at the end of setup opened `cmd.exe` in a tab
 named WinSSH. The installer ran `wt -p "WinSSH"`; a Windows Terminal that was already running had not

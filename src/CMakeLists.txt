@@ -70,6 +70,8 @@ add_library(winssh_core STATIC
     vault/PasswordVault.h
     wt/Fragment.cpp
     wt/Fragment.h
+    wt/TerminalSettings.cpp
+    wt/TerminalSettings.h
 )
 target_include_directories(winssh_core PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}"
