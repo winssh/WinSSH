@@ -25,19 +25,26 @@ std::string ProfileGuid(std::string_view profileId);
 std::filesystem::path FragmentDir();
 std::filesystem::path FragmentPath(); // ...\winssh.json
 
+// Name of the WT entry for a profile: "WinSSH: <name, or id when it has none>".
+std::string EntryName(const config::Profile &profile);
+
 // Fragment JSON for the given profiles, launching `exePath`.
 std::string BuildFragment(const std::vector<config::Profile> &profiles, const std::filesystem::path &exePath);
 
 // Full path of the running WinSSH.exe.
 std::filesystem::path CurrentExePath();
 
-// Writes the fragment for these profiles with the running exe's path.
-bool WriteFragment(const std::vector<config::Profile> &profiles, std::string *error);
+// Writes the fragment for these profiles with the running exe's path. Then keeps Windows
+// Terminal's stubs in settings.json in step (wt/TerminalSettings.h): puts back those of profiles
+// entering the fragment that Terminal would hide, and renames those whose entry name changed. That
+// step never fails the write: its outcome goes to `note` (entries put back or renamed, or why
+// settings.json could not be changed), empty when there is nothing to say.
+bool WriteFragment(const std::vector<config::Profile> &profiles, std::string *error, std::string *note = nullptr);
 bool RemoveFragment(std::string *error);
 bool IsInstalled();
 
 // After profiles change: rewrites the fragment only if it is installed (--wt-install or the
-// installer). Returns an error message, or empty.
+// installer). Returns an error message (or a note from WriteFragment), or empty.
 std::string SyncIfInstalled(const std::vector<config::Profile> &profiles);
 
 } // namespace winssh::wt
