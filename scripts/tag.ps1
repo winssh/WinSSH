@@ -21,7 +21,9 @@ param(
     [string]$Ref = '',
     [string]$Remote = 'origin',
     # Skip the CI status check (e.g. gh not installed or no access).
-    [switch]$SkipCiCheck
+    [switch]$SkipCiCheck,
+    # Check runs to leave out of the CI check: the workflow job running this script.
+    [string[]]$IgnoreCheck = @()
 )
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'TagVersion.psm1') -Force
@@ -80,7 +82,7 @@ try {
             $repo = "$($Matches[1])/$($Matches[2])"
             $json = & gh api "repos/$repo/commits/$commit/check-runs" 2>$null
             if ($LASTEXITCODE -eq 0 -and $json) {
-                $summary = Get-CiSummary -CheckRuns @(($json | ConvertFrom-Json).check_runs)
+                $summary = Get-CiSummary -CheckRuns @(($json | ConvertFrom-Json).check_runs) -IgnoreName $IgnoreCheck
                 $ci = $summary.Text
                 # "no checks found" does not block: a repo or commit may have no CI at all.
                 $ciBlocks = -not $summary.Green -and $ci -ne 'no checks found'

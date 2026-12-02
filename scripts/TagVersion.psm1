@@ -145,9 +145,11 @@ function Get-CiSummary {
       Returns @{ Green = $true/$false; Text = "..." }. Runs with the same name (e.g. the push and
       the pull request run of one workflow) are grouped: "Build and test (2 runs): in progress".
       Green = every run completed with success, skipped or neutral. No runs: not green.
+      -IgnoreName: runs to leave out, e.g. the job that is running this check (the "Tag release"
+      workflow is itself a check run on the commit it tags, still in progress).
     #>
-    param([AllowEmptyCollection()][object[]]$CheckRuns = @())
-    $runs = @($CheckRuns | Where-Object { $_ })
+    param([AllowEmptyCollection()][object[]]$CheckRuns = @(), [string[]]$IgnoreName = @())
+    $runs = @($CheckRuns | Where-Object { $_ -and $IgnoreName -notcontains $_.name })
     if ($runs.Count -eq 0) { return @{ Green = $false; Text = 'no checks found' } }
 
     $okConclusions = @('success', 'skipped', 'neutral')

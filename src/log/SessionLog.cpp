@@ -2,9 +2,12 @@
 
 #include "util/Utf8.h"
 
+#include <share.h>
 #include <windows.h>
 
 #include <cctype>
+#include <cerrno>
+#include <cstring>
 #include <chrono>
 #include <ctime>
 
@@ -83,11 +86,15 @@ SessionLog::~SessionLog()
 bool SessionLog::Start(std::string *error, const std::filesystem::path &dir)
 {
     Stop();
+    failure_.clear();
     const std::filesystem::path folder = dir.empty() ? LogDir() : dir;
     std::error_code ec;
     std::filesystem::create_directories(folder, ec);
     path_ = NewLogPath(folder, name_);
-    if (_wfopen_s(&file_, path_.c_str(), L"wb") != 0 || !file_)
+    // Shared for reading, so the log can be followed while it is written (Get-Content -Wait, an
+    // editor); _wfopen_s would lock it.
+    file_ = _wfsopen(path_.c_str(), L"wb", _SH_DENYWR);
+    if (!file_)
     {
         file_ = nullptr;
         if (error)
@@ -96,6 +103,12 @@ bool SessionLog::Start(std::string *error, const std::filesystem::path &dir)
     }
     lines_ = std::make_unique<LineAssembler>(timestamps_);
     Append("# WinSSH session log: " + title_ + ", started " + LocalStamp("%Y-%m-%d %H:%M:%S") + "\r\n");
+    if (!file_)
+    {
+        if (error)
+            *error = TakeFailure();
+        return false;
+    }
     return true;
 }
 
@@ -105,6 +118,8 @@ void SessionLog::Stop()
         return;
     Append(lines_->Flush());
     Append("# log closed " + LocalStamp("%Y-%m-%d %H:%M:%S") + "\r\n");
+    if (!file_)
+        return; // a failed write closed it
     std::fclose(file_);
     file_ = nullptr;
     lines_.reset();
@@ -126,8 +141,23 @@ void SessionLog::Append(const std::string &text)
 {
     if (!file_ || text.empty())
         return;
-    std::fwrite(text.data(), 1, text.size(), file_);
-    std::fflush(file_); // keep the file complete if WinSSH or the PC stops
+    const bool ok = std::fwrite(text.data(), 1, text.size(), file_) == text.size() &&
+                    std::fflush(file_) == 0; // keep the file complete if WinSSH or the PC stops
+    if (ok)
+        return;
+    char reason[128] = {};
+    strerror_s(reason, sizeof(reason), errno);
+    failure_ = "cannot write " + util::WideToUtf8(path_.wstring()) + ": " + reason;
+    std::fclose(file_); // nothing more can be written to it
+    file_ = nullptr;
+    lines_.reset();
+}
+
+std::string SessionLog::TakeFailure()
+{
+    std::string f;
+    f.swap(failure_);
+    return f;
 }
 
 // ---- ScreenTimestamper ----

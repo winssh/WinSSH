@@ -38,6 +38,10 @@ public:
     void Write(std::string_view serverOutput);
     void Marker(std::string_view text);
 
+    // Set when a write failed (disk full, the drive is gone): the log was closed then. Returns
+    // the reason once ("cannot write <path>: ..."), so the session can say the log stopped.
+    std::string TakeFailure();
+
 private:
     void Append(const std::string &text);
 
@@ -47,6 +51,7 @@ private:
     std::unique_ptr<LineAssembler> lines_;
     std::FILE *file_ = nullptr;
     std::filesystem::path path_;
+    std::string failure_;
 };
 
 // Adds "[HH:MM:SS.mmm] " in gray at the start of each output line on screen, when enabled. Never

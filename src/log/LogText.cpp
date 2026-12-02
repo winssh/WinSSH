@@ -72,9 +72,26 @@ void LineAssembler::OnText(std::string_view text)
         line_.clear(); // "\r" then text: the line is redrawn (progress, shell redraw)
         crPending_ = false;
     }
-    if (lineTime_.empty())
-        lineTime_ = clock_();
-    line_.append(text);
+    while (!text.empty())
+    {
+        if (lineTime_.empty())
+            lineTime_ = clock_();
+        const size_t room = kMaxLine - line_.size();
+        if (text.size() < room)
+        {
+            line_.append(text);
+            return;
+        }
+        // Do not cut a UTF-8 character in two.
+        size_t take = room;
+        while (take > 0 && take < text.size() && (static_cast<unsigned char>(text[take]) & 0xC0) == 0x80)
+            --take;
+        if (take == 0)
+            take = room;
+        line_.append(text.substr(0, take));
+        text.remove_prefix(take);
+        EndLine();
+    }
 }
 
 void LineAssembler::OnControl(std::string_view seq, highlight::ControlKind kind)

@@ -65,6 +65,9 @@ Each rule needs `keywords` **or** `regex`, not both.
 
 In JSON, a backslash must be doubled: the regex `\bfc-\w+\b` is written `"\\bfc-\\w+\\b"`.
 
+All rules are joined into one regular expression, so a rule cannot use backreferences (`\1`,
+`\k<name>`): such a rule is skipped with an error. Two rules may use the same group name.
+
 ### Style
 
 `"style": "red"` is short for `"style": { "fg": "red" }`. The object form:

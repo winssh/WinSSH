@@ -19,11 +19,14 @@ std::string NowTimeText();
 //   their last state); backspace removes the last character
 // - while a full-screen app is open (alternate screen) nothing is logged; one marker line notes it
 // - with timestamps, each line starts with "[HH:MM:SS.mmm] " (the time its first text arrived)
+// - a line longer than kMaxLine bytes (binary data, output that never sends a line end) is
+//   written in pieces of that size, so memory stays bounded and the file keeps growing
 // Lines end with "\r\n" (Windows text file).
 class LineAssembler
 {
 public:
     using Clock = std::function<std::string()>;
+    static constexpr size_t kMaxLine = 16 * 1024;
 
     explicit LineAssembler(bool timestamps, Clock clock = NowTimeText);
 
