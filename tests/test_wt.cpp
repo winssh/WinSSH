@@ -252,6 +252,100 @@ TEST_CASE("WriteFragment puts back only the stubs of profiles entering the fragm
     std::filesystem::remove_all(dir);
 }
 
+TEST_CASE("RenameFragmentStubs sets the names of WinSSH stubs only", "[wt]")
+{
+    const std::string settings = "\xEF\xBB\xBF{\r\n"
+                                 "  // comment\r\n"
+                                 "  \"profiles\": {\r\n"
+                                 "    \"list\": [\r\n"
+                                 "      { \"guid\": \"{A1}\", \"hidden\": false, \"name\": \"WinSSH: CB2\", \"source\": \"WinSSH\" },\r\n"
+                                 "      { \"guid\": \"{a2}\", \"name\": \"WinSSH: ok\", \"source\": \"WinSSH\" },\r\n"
+                                 "      { \"guid\": \"{a3}\", \"name\": \"WinSerial: CB2\", \"source\": \"WinSerial\" },\r\n"
+                                 "      { \"guid\": \"{a4}\", \"source\": \"WinSSH\" },\r\n"
+                                 "      { \"guid\": \"{a5}\", \"name\": \"Mine\", \"commandline\": \"x.exe\" },\r\n"
+                                 "    ]\r\n"
+                                 "  }\r\n"
+                                 "}\r\n";
+    const std::vector<wt::FragmentEntry> entries = {
+        {"{a1}", "WinSSH: CB2 \"lab\"\t1"}, {"{A2}", "WinSSH: ok"}, {"{a3}", "x"}, {"{a4}", "x"}, {"{a5}", "x"}};
+    const auto r = wt::RenameFragmentStubs(settings, entries);
+    REQUIRE(r.ok);
+    REQUIRE(r.renamed.size() == 1);
+    CHECK(r.renamed[0] == "WinSSH: CB2 \"lab\"\t1");
+
+    std::string expected = settings;
+    const std::string from = "\"WinSSH: CB2\"";
+    expected.replace(expected.find(from), from.size(), R"("WinSSH: CB2 \"lab\"\t1")");
+    CHECK(r.text == expected);
+
+    // Already in step: nothing to do.
+    const auto again = wt::RenameFragmentStubs(r.text, entries);
+    REQUIRE(again.ok);
+    CHECK(again.renamed.empty());
+    CHECK(again.text == r.text);
+
+    // The older "profiles" array.
+    const auto old = wt::RenameFragmentStubs(R"({"profiles": [{"guid": "{g}", "name": "a", "source": "WinSSH"}]})",
+                                             {{"{g}", "b"}});
+    REQUIRE(old.ok);
+    CHECK(json::parse(old.text)["profiles"][0]["name"] == "b");
+
+    CHECK_FALSE(wt::RenameFragmentStubs("{ \"profiles\": ", entries).ok);
+}
+
+TEST_CASE("RenamedEntries: same GUID, another name", "[wt]")
+{
+    const std::vector<wt::FragmentEntry> before = {{"{A}", "WinSSH: a"}, {"{b}", "WinSSH: b"}};
+    const std::vector<wt::FragmentEntry> now = {{"{a}", "WinSSH: a2"}, {"{b}", "WinSSH: b"}, {"{c}", "WinSSH: c"}};
+    const auto renamed = wt::RenamedEntries(before, now);
+    REQUIRE(renamed.size() == 1);
+    CHECK(renamed[0].name == "WinSSH: a2");
+}
+
+TEST_CASE("WriteFragment renames a stub when the profile's name changes", "[wt]")
+{
+    const auto dir = TempDir("wt-rename");
+    const ScopedEnv fragments(L"WINSSH_WT_FRAGMENTS_DIR", (dir / L"Fragments").wstring());
+    const ScopedEnv settingsEnv(L"WINSSH_WT_SETTINGS", (dir / L"settings.json").wstring());
+
+    auto cb2 = MakeProfile("cb2");
+    auto fw = MakeProfile("fw");
+    std::string error;
+    REQUIRE(wt::WriteFragment({cb2, fw}, &error));
+    // Terminal's stubs; the user renamed "fw" in Terminal's settings.
+    const auto stub = [](const std::string &guid, const std::string &name) {
+        return R"({"guid": ")" + guid + R"(", "hidden": false, "name": ")" + name + R"(", "source": "WinSSH"})";
+    };
+    const std::string settings = R"({"profiles": {"list": [)" + stub(wt::ProfileGuid(""), "WinSSH") + ", " +
+                                 stub(wt::ProfileGuid("cb2"), "WinSSH: cb2") + ", " +
+                                 stub(wt::ProfileGuid("fw"), "Firmware box") + "]}}";
+    WriteAll(dir / L"settings.json", settings);
+
+    cb2.name = "CB2 lab";
+    std::string note;
+    REQUIRE(wt::WriteFragment({cb2, fw}, &error, &note));
+    CHECK(note == "renamed in Windows Terminal: WinSSH: CB2 lab");
+    auto list = json::parse(ReadAll(dir / L"settings.json"))["profiles"]["list"];
+    CHECK(list[1]["name"] == "WinSSH: CB2 lab");
+    CHECK(list[2]["name"] == "Firmware box"); // the user's name stays: "fw" did not change
+    CHECK(ReadAll(dir / L"settings.json.winssh.bak") == settings);
+
+    // Nothing changed: settings.json is not touched.
+    const std::string after = ReadAll(dir / L"settings.json");
+    REQUIRE(wt::WriteFragment({cb2, fw}, &error, &note));
+    CHECK(note.empty());
+    CHECK(ReadAll(dir / L"settings.json") == after);
+
+    // No old fragment (after --wt-uninstall): every name is set again.
+    REQUIRE(wt::RemoveFragment(&error));
+    REQUIRE(wt::WriteFragment({cb2, fw}, &error, &note));
+    CHECK(note == "renamed in Windows Terminal: WinSSH: fw");
+    list = json::parse(ReadAll(dir / L"settings.json"))["profiles"]["list"];
+    CHECK(list[2]["name"] == "WinSSH: fw");
+
+    std::filesystem::remove_all(dir);
+}
+
 TEST_CASE("WriteFragment: a broken settings.json is reported and left as it is", "[wt]")
 {
     const auto dir = TempDir("wt-broken");
