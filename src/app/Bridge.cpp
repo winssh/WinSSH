@@ -75,7 +75,12 @@ bool Bridge::Run(console::InputReader &input)
     }
     io_.run();
     input.Stop();
+    // Keys typed between the end of run() and Stop() were posted after the loop ended. Run them
+    // now, while this bridge exists (done_ is set: they are dropped); left in the queue, the next
+    // connection's run() would call them on this destroyed object. poll() needs the restart():
+    // a stopped io_context runs nothing.
     io_.restart();
+    io_.poll();
     FlushHighlighter();
     libssh2_session_set_blocking(session_.Raw(), 1);
     return ok_;
@@ -170,7 +175,11 @@ bool Bridge::InAltScreen() const
 void Bridge::WriteRemote(std::string_view bytes)
 {
     if (log_)
+    {
         log_->Write(bytes); // the server's own bytes, before our colors
+        if (const std::string failure = log_->TakeFailure(); !failure.empty())
+            WriteLocal("log stopped: " + failure + "\r\n");
+    }
     if (!onConnect_.empty())
         ArmOnConnect((std::min)(std::chrono::steady_clock::now() + kOnConnectQuiet, onConnectDeadline_));
     if (!highlighter_)

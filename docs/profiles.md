@@ -134,8 +134,9 @@ profile dialog (`Ctrl+E`) or in `profiles.json`.
 | `onConnect` | none | Commands typed into the shell after connecting and after each reconnect (see below) |
 | `wtTab` | none | `{ "color": "#rrggbb" }`: tab color of this profile's Windows Terminal entry |
 
-Comments are allowed. Fields WinSSH does not know are kept when it rewrites the file. If the file
-has errors, `--save`, `--delete` and `--import-ssh-config` refuse to change it, so nothing is lost.
+Comments are allowed when you edit the file, but WinSSH writes it back as plain JSON when it saves
+(`--save`, `--delete`, the picker), so they are lost then. Fields WinSSH does not know are kept when
+it rewrites the file, also top-level keys such as `$schema`. If the file has errors, `--save`, `--delete` and `--import-ssh-config` refuse to change it, so nothing is lost.
 
 ## Automatic reconnect
 
@@ -181,6 +182,9 @@ or the dialog's **Log the session to a file** box) starts one with the session. 
 - Each line starts with the time its first character arrived (see the table below to turn it off).
 - Full-screen apps (vim, less, htop) are not logged; one line notes when they open and close.
 - A drop and the reconnect are marked; the same file continues.
+- The file can be read while it is written (`Get-Content -Wait`, an editor).
+- A line longer than 16 KB (output with no line ends) is written in pieces.
+- When the file cannot be written (disk full, drive removed), the log stops and the session says so.
 - `Ctrl+] i` shows the current log file.
 
 ### Timestamps: on screen and in the log file

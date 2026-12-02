@@ -133,3 +133,38 @@ TEST_CASE("Invalid UTF-8 in output does not break matching", "[rules]")
     const auto c = CompileRules(DefaultRules());
     CHECK(Run(c, "\xFF\xFE error") == "\xFF\xFE \x1b[31merror" + RST);
 }
+
+TEST_CASE("Two rules may use the same group name", "[rules]")
+{
+    Rule a;
+    a.name = "temp";
+    a.regex = R"(temp=(?<v>\d+))";
+    a.style.fg = "red";
+    Rule b;
+    b.name = "volt";
+    b.regex = R"(volt=(?<v>\d+))";
+    b.style.fg = "blue";
+    const auto c = CompileRules({a, b});
+    REQUIRE(c.errors.empty());
+    CHECK(Run(c, "temp=5 volt=3") == "\x1b[31mtemp=5" + RST + " \x1b[34mvolt=3" + RST);
+}
+
+TEST_CASE("Backreferences are refused with an error, other rules still work", "[rules]")
+{
+    // Joined into one pattern, \1 would point at another rule's group and never match.
+    Rule twice;
+    twice.name = "twice";
+    twice.regex = R"((\w+) \1)";
+    Rule named;
+    named.name = "named";
+    named.regex = R"((?<w>\w+) \k<w>)";
+    Rule good;
+    good.name = "good";
+    good.keywords = {"ok"};
+    good.style.fg = "green";
+    const auto c = CompileRules({twice, named, good});
+    REQUIRE(c.errors.size() == 2);
+    CHECK(c.errors[0].find("backreferences") != std::string::npos);
+    CHECK(c.names == std::vector<std::string>{"good"});
+    CHECK(Run(c, "ok") == "\x1b[32mok" + RST);
+}

@@ -104,6 +104,10 @@ $ci = Get-CiSummary -CheckRuns @((Run 'Build' 'completed' 'failure'), (Run 'Lint
 Check 'ci mixed' $ci.Text 'not green: Build: failure; Lint: queued'
 $ci = Get-CiSummary -CheckRuns @((Run 'Build' 'completed' 'timed_out'))
 Check 'ci underscore' $ci.Text 'not green: Build: timed out'
+$ci = Get-CiSummary -CheckRuns @((Run 'Build' 'completed' 'success'), (Run 'Compute and push tag' 'in_progress' '')) -IgnoreName 'Compute and push tag'
+Check 'ci ignores the tag job' $ci.Text 'green (1 run)'
+$ci = Get-CiSummary -CheckRuns @((Run 'Compute and push tag' 'in_progress' '')) -IgnoreName 'Compute and push tag'
+Check 'ci only the tag job' $ci.Text 'no checks found'
 
 Write-Host "$($script:count - $script:failures)/$($script:count) checks passed"
 exit ([int]($script:failures -gt 0))

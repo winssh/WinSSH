@@ -761,6 +761,15 @@ loaded (without Windows Terminal it runs `WinSSH.exe` directly). The offer no lo
       (D12). Profiles with a saved password and no key file open as Password. Tests: 139 unit tests;
       e2e on CB2 incl. `--auth password` asking for a password although `root` has a key. Manual
       test of the dialog (2026-11-30).
+- [x] Fixes found by the WinSerial 2.1.0-rc1 review, where WinSSH has the same code: keys typed
+      as a connection ends are run (and dropped) before the bridge is destroyed (`io_.restart()`
+      then `io_.poll()`), not by the next connection's loop on a freed bridge; the session log is
+      shared for reading (`_wfsopen`, `_SH_DENYWR`), a failed write closes it and says so, lines
+      are capped at 16 KB; rules may share group names (`PCRE2_DUPNAMES`), backreferences are
+      refused (the joined pattern renumbers groups); Boost.System error texts in UTF-8
+      (`BOOST_SYSTEM_USE_UTF8`, for Windows 10 1809, which the installer allows); top-level keys
+      of `profiles.json` kept on save; `--delete` of an unknown profile exits 2; the "Tag release"
+      workflow leaves its own job out of the CI check.
 - Not tested yet, kept as known gaps for 1.0: a network switch with legacy algorithms,
   keyboard-interactive and passphrase-protected keys against real servers (M1).
 - After 1.0: features only when daily use asks for them (backlog, section 8).

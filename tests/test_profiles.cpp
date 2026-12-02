@@ -323,3 +323,21 @@ TEST_CASE("PasswordVault saves, loads and removes (test prefix)", "[vault]")
     CHECK_FALSE(v.Exists(id));
     CHECK_FALSE(v.Remove(id));
 }
+
+TEST_CASE("profiles.json: top-level keys are kept when saving", "[profiles]")
+{
+    config::Profile p;
+    p.id = "cb2";
+    p.host = "10.0.0.115";
+    const std::string previous = R"({
+  // a comment (not kept)
+  "$schema": "https://example.invalid/profiles.schema.json",
+  "version": 1,
+  "profiles": []
+})";
+    const std::string text = config::SerializeProfiles({p}, previous);
+    CHECK(text.find("\"$schema\": \"https://example.invalid/profiles.schema.json\"") != std::string::npos);
+    CHECK(text.find("\"cb2\"") != std::string::npos);
+    CHECK(config::ParseProfiles(text).profiles.size() == 1);
+    CHECK(config::SerializeProfiles({p}, "not json").find("$schema") == std::string::npos);
+}

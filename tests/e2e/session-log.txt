@@ -7,6 +7,8 @@ expect READY_2
 # Colored output is logged as plain text
 send printf '\033[31m%s\033[0m\n' LOGGED_RED_$((3+3))\r
 expect LOGGED_RED_6
+# The log can be read while it is written (shared for reading, like Get-Content -Wait)
+expect-file build/e2e-logs/*.log ] LOGGED_RED_6
 
 # Ctrl+] t: time at the start of each line on screen
 send \x1dt

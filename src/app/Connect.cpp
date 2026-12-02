@@ -37,6 +37,16 @@ namespace
 
 using console::PrintError;
 
+// A marker in the session log; says so when writing it failed (the log is then closed).
+void MarkLog(log::SessionLog &sessionLog, const std::string &text)
+{
+    if (!sessionLog.IsOn())
+        return;
+    sessionLog.Marker(text);
+    if (const std::string failure = sessionLog.TakeFailure(); !failure.empty())
+        PrintError("[winssh] log stopped: " + failure + "\r\n");
+}
+
 constexpr std::chrono::seconds kConnectTimeout{15};
 constexpr std::chrono::milliseconds kUserTeardownTimeout{2000};
 
@@ -330,7 +340,7 @@ Attempt RunAttempt(SessionContext &ctx)
     else
     {
         PrintError("\x1b[36m[winssh] reconnected to " + ctx.target + "\x1b[0m\r\n");
-        ctx.sessionLog->Marker("reconnected to " + ctx.target);
+        MarkLog(*ctx.sessionLog, "reconnected to " + ctx.target);
     }
 
     console::SetTitle("WinSSH: " + (plan.profileId.empty() ? ctx.target : plan.displayName));
@@ -494,7 +504,7 @@ int RunConnectPlan(const ConnectPlan &plan, const std::string *oneTimePassword)
         if (a.connected)
             PrintError(TerminalResetSequence(a.altScreen)); // e.g. vim was open when the device rebooted
         const char *verb = a.connected ? "connection to " : "cannot connect to ";
-        sessionLog.Marker(a.forced ? std::string("reconnect requested") : verb + plan.host + ": " + a.reason);
+        MarkLog(sessionLog, a.forced ? std::string("reconnect requested") : verb + plan.host + ": " + a.reason);
         PrintError(std::string("\r\n\x1b[33m[winssh] ") + (a.forced ? "reconnecting to " + plan.host + "\x1b[0m\r\n"
                                                                     : verb + plan.host + ": " + a.reason + "\x1b[0m\r\n"));
         if (!plan.reconnect && !a.forced)

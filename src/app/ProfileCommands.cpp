@@ -109,7 +109,7 @@ int RunDeleteProfile(const cli::Options &options)
     if (!p)
     {
         PrintError("winssh: no profile '" + options.profileId + "' (see winssh --list)\r\n");
-        return 1;
+        return 2; // like opening an unknown profile
     }
     const std::string id = p->id;
     pf.profiles.erase(pf.profiles.begin() + (p - pf.profiles.data()));
