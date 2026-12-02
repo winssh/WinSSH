@@ -2,6 +2,7 @@
 
 #include "config/JsonFile.h"
 #include "util/Utf8.h"
+#include "wt/TerminalSettings.h"
 
 #include <windows.h>
 
@@ -148,9 +149,33 @@ std::filesystem::path CurrentExePath()
     }
 }
 
-bool WriteFragment(const std::vector<config::Profile> &profiles, std::string *error)
+bool WriteFragment(const std::vector<config::Profile> &profiles, std::string *error, std::string *note)
 {
-    return config::WriteTextFileAtomic(FragmentPath(), BuildFragment(profiles, CurrentExePath()), error);
+    // GUIDs already in the fragment: Terminal knows them, and a missing stub for one of those is a
+    // deletion by the user, to be kept.
+    std::vector<FragmentEntry> before;
+    if (const auto old = config::ReadTextFile(FragmentPath()))
+        before = FragmentEntries(*old);
+
+    const std::string text = BuildFragment(profiles, CurrentExePath());
+    if (!config::WriteTextFileAtomic(FragmentPath(), text, error))
+        return false;
+
+    // After the fragment, so Terminal finds the profile when it reloads settings.json.
+    const StubRestore r = RestoreForgottenStubs(NewEntries(before, FragmentEntries(text)));
+    if (note)
+    {
+        note->clear();
+        if (!r.restored.empty())
+        {
+            *note = "shown again in Windows Terminal:";
+            for (size_t i = 0; i < r.restored.size(); ++i)
+                *note += (i ? ", " : " ") + r.restored[i];
+        }
+        if (!r.error.empty())
+            *note += (note->empty() ? "" : "; ") + std::string("could not update Windows Terminal's settings: ") + r.error;
+    }
+    return true;
 }
 
 bool RemoveFragment(std::string *error)
@@ -180,9 +205,10 @@ std::string SyncIfInstalled(const std::vector<config::Profile> &profiles)
     if (!IsInstalled())
         return {};
     std::string error;
-    if (!WriteFragment(profiles, &error))
+    std::string note;
+    if (!WriteFragment(profiles, &error, &note))
         return "could not update the Windows Terminal profiles: " + error;
-    return {};
+    return note;
 }
 
 } // namespace winssh::wt

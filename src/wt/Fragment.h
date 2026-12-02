@@ -31,13 +31,17 @@ std::string BuildFragment(const std::vector<config::Profile> &profiles, const st
 // Full path of the running WinSSH.exe.
 std::filesystem::path CurrentExePath();
 
-// Writes the fragment for these profiles with the running exe's path.
-bool WriteFragment(const std::vector<config::Profile> &profiles, std::string *error);
+// Writes the fragment for these profiles with the running exe's path. Then, for the profiles that
+// were not in the fragment before, puts back the stubs Windows Terminal would hide
+// (wt/TerminalSettings.h). That step never fails the write: its outcome goes to `note` (names of
+// the profiles put back, or why settings.json could not be changed), empty when there is nothing to
+// say.
+bool WriteFragment(const std::vector<config::Profile> &profiles, std::string *error, std::string *note = nullptr);
 bool RemoveFragment(std::string *error);
 bool IsInstalled();
 
 // After profiles change: rewrites the fragment only if it is installed (--wt-install or the
-// installer). Returns an error message, or empty.
+// installer). Returns an error message (or a note from WriteFragment), or empty.
 std::string SyncIfInstalled(const std::vector<config::Profile> &profiles);
 
 } // namespace winssh::wt

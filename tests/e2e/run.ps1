@@ -53,10 +53,19 @@ if ($ConfigFixture) {
 $logDir = Join-Path $root "build\e2e-logs"
 Remove-Item -Recurse -Force $logDir -ErrorAction SilentlyContinue
 
+# Windows Terminal files point into build\e2e-wt (nothing there), so `--save e2e` never rewrites
+# your real WinSSH fragment or Terminal's settings.json.
+$wtDir = Join-Path $root "build\e2e-wt"
+Remove-Item -Recurse -Force $wtDir -ErrorAction SilentlyContinue
+
 $oldConfig = $env:WINSSH_CONFIG_DIR
 $oldLogDir = $env:WINSSH_LOG_DIR
+$oldWtFragments = $env:WINSSH_WT_FRAGMENTS_DIR
+$oldWtSettings = $env:WINSSH_WT_SETTINGS
 $env:WINSSH_CONFIG_DIR = $configDir
 $env:WINSSH_LOG_DIR = $logDir
+$env:WINSSH_WT_FRAGMENTS_DIR = Join-Path $wtDir "Fragments"
+$env:WINSSH_WT_SETTINGS = Join-Path $wtDir "settings.json"
 Push-Location $root
 try {
     $destination = @($Target)
@@ -73,6 +82,8 @@ finally {
     Pop-Location
     $env:WINSSH_CONFIG_DIR = $oldConfig
     $env:WINSSH_LOG_DIR = $oldLogDir
+    $env:WINSSH_WT_FRAGMENTS_DIR = $oldWtFragments
+    $env:WINSSH_WT_SETTINGS = $oldWtSettings
 }
 Write-Host "Raw output saved to $log"
 exit $code

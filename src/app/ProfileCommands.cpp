@@ -169,7 +169,8 @@ int RunWtInstall()
     for (const auto &e : pf.errors)
         PrintError("winssh: profiles.json: " + e + " (profile skipped)\r\n");
     std::string error;
-    if (!wt::WriteFragment(pf.profiles, &error))
+    std::string note;
+    if (!wt::WriteFragment(pf.profiles, &error, &note))
     {
         PrintError("winssh: " + error + "\r\n");
         return 1;
@@ -179,6 +180,8 @@ int RunWtInstall()
         ", started with " + PathText(wt::CurrentExePath()) + "\r\n" +
         "Open a new Windows Terminal window to see them in the dropdown menu.\r\n"
         "They update automatically when you add, change or delete WinSSH profiles.\r\n");
+    if (!note.empty())
+        Out(note + "\r\n");
     return 0;
 }
 
