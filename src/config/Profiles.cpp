@@ -268,7 +268,7 @@ ProfileFile LoadProfiles(const std::filesystem::path &path)
     return ParseProfiles(*text);
 }
 
-std::string SerializeProfiles(const std::vector<Profile> &profiles)
+std::string SerializeProfiles(const std::vector<Profile> &profiles, std::string_view previous)
 {
     json arr = json::array();
     for (const Profile &p : profiles)
@@ -313,6 +313,14 @@ std::string SerializeProfiles(const std::vector<Profile> &profiles)
         arr.push_back(std::move(j));
     }
     json root = json::object();
+    if (!previous.empty())
+    {
+        const json old = json::parse(previous.begin(), previous.end(), nullptr, false, true);
+        if (old.is_object())
+            for (auto it = old.begin(); it != old.end(); ++it)
+                if (it.key() != "version" && it.key() != "profiles")
+                    root[it.key()] = it.value();
+    }
     root["version"] = 1;
     root["profiles"] = std::move(arr);
     return root.dump(2) + "\n";
@@ -320,7 +328,9 @@ std::string SerializeProfiles(const std::vector<Profile> &profiles)
 
 bool SaveProfiles(const std::filesystem::path &path, const std::vector<Profile> &profiles, std::string *error)
 {
-    return WriteTextFileAtomic(path, SerializeProfiles(profiles), error);
+    std::string ignored;
+    const auto previous = ReadTextFile(path, &ignored);
+    return WriteTextFileAtomic(path, SerializeProfiles(profiles, previous ? *previous : std::string()), error);
 }
 
 bool SameProfileId(std::string_view a, std::string_view b)

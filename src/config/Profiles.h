@@ -66,7 +66,9 @@ struct ProfileFile
 
 ProfileFile ParseProfiles(std::string_view json);
 ProfileFile LoadProfiles(const std::filesystem::path &path);
-std::string SerializeProfiles(const std::vector<Profile> &profiles);
+// `previous`: the file's current text; its top-level keys other than "version" and "profiles"
+// (e.g. "$schema") are kept. Comments are not: the file is written as plain JSON.
+std::string SerializeProfiles(const std::vector<Profile> &profiles, std::string_view previous = {});
 bool SaveProfiles(const std::filesystem::path &path, const std::vector<Profile> &profiles, std::string *error);
 
 // Profile ids are not case-sensitive (like Credential Manager target names).

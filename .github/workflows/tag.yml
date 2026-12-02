@@ -58,7 +58,8 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          $params = @{}
+          # This job is a check run on the commit it tags, still in progress: leave it out.
+          $params = @{ IgnoreCheck = @('Compute and push tag') }
           if ($env:IN_VERSION) { $params.Version = $env:IN_VERSION }
           elseif ($env:IN_BUMP -ne 'auto') { $params.Bump = $env:IN_BUMP }
           if ($env:IN_RC -eq 'true') { $params.Rc = $true }

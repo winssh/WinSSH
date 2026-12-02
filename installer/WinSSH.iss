@@ -19,6 +19,8 @@
 #define AppName "WinSSH"
 #define AppExe "WinSSH.exe"
 #define AppUrl "https://github.com/winssh/WinSSH"
+; Shown as the publisher in Settings > Apps; same holder as LICENSE.
+#define AppPublisher "winssh"
 
 [Setup]
 ; Never change AppId: it links upgrades and the uninstaller to earlier versions.
@@ -27,6 +29,9 @@ AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
 VersionInfoVersion={#AppVersionNumeric}
+AppPublisher={#AppPublisher}
+AppCopyright=Copyright (c) 2026 {#AppPublisher}
+VersionInfoCompany={#AppPublisher}
 AppPublisherURL={#AppUrl}
 AppSupportURL={#AppUrl}/issues
 DefaultDirName={localappdata}\Programs\{#AppName}

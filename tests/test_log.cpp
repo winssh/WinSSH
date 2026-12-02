@@ -240,3 +240,38 @@ TEST_CASE("Timestamps: on screen (default off) and in the log file (default on) 
     CHECK(back.screenTimestamps);
     CHECK_FALSE(back.logTimestamps);
 }
+
+TEST_CASE("Log text: a very long line is written in pieces", "[log]")
+{
+    LineAssembler a(false, FakeTime);
+    const std::string big(LineAssembler::kMaxLine * 2 + 10, 'x');
+    const std::string out = a.Feed(big);
+    CHECK(out == std::string(LineAssembler::kMaxLine, 'x') + "\r\n" + std::string(LineAssembler::kMaxLine, 'x') + "\r\n");
+    CHECK(a.Flush() == std::string(10, 'x') + "\r\n");
+
+    // A UTF-8 character at the cut goes to the next piece whole.
+    LineAssembler u(false, FakeTime);
+    const std::string text = std::string(LineAssembler::kMaxLine - 1, 'y') + "\xc3\xa9" + "z";
+    const std::string pieces = u.Feed(text);
+    CHECK(pieces == std::string(LineAssembler::kMaxLine - 1, 'y') + "\r\n");
+    CHECK(u.Flush() == "\xc3\xa9z\r\n");
+}
+
+TEST_CASE("SessionLog can be read while it is written", "[log]")
+{
+    const auto dir = std::filesystem::temp_directory_path() / "winssh-tests" / "logs-shared";
+    std::filesystem::remove_all(dir);
+    log::SessionLog l("cb2", "t", false);
+    std::string error;
+    REQUIRE(l.Start(&error, dir));
+    l.Write("first line\r\n");
+    {
+        std::ifstream in(l.Path(), std::ios::binary); // like Get-Content -Wait or an editor
+        REQUIRE(in.is_open());
+        std::stringstream ss;
+        ss << in.rdbuf();
+        CHECK(ss.str().find("first line\r\n") != std::string::npos);
+    }
+    CHECK(l.TakeFailure().empty());
+    l.Stop();
+}

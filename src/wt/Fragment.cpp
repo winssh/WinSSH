@@ -7,6 +7,7 @@
 
 #include <bcrypt.h>
 
+#include <boost/system/error_code.hpp>
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -159,7 +160,9 @@ bool RemoveFragment(std::string *error)
     if (ec)
     {
         if (error)
-            *error = ec.message();
+            // Through Boost.System, which gives the text in UTF-8 (BOOST_SYSTEM_USE_UTF8); the
+            // standard library gives it in the ANSI code page.
+            *error = boost::system::error_code(ec.value(), boost::system::system_category()).message();
         return false;
     }
     std::filesystem::remove(FragmentDir(), ec); // only if empty; ignore errors
