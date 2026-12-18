@@ -274,7 +274,7 @@ void Bridge::Pump()
             }
             if (n == 0 || n == LIBSSH2_ERROR_EAGAIN)
                 break;
-            Finish(false, session_.LastError());
+            Finish(false, session_.DropReason(static_cast<int>(n)));
             return;
         }
     }
@@ -298,7 +298,7 @@ void Bridge::Pump()
         }
         if (n == LIBSSH2_ERROR_EAGAIN)
             break;
-        Finish(false, session_.LastError());
+        Finish(false, session_.DropReason(static_cast<int>(n)));
         return;
     }
 

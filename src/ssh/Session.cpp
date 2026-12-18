@@ -81,7 +81,7 @@ void Session::Connect(const std::string &host, int port, std::chrono::seconds ti
     boost::system::error_code ec;
     const auto endpoints = resolver.resolve(host, std::to_string(port), ec);
     if (ec)
-        throw Error("cannot resolve " + host + ": " + ec.message());
+        throw Error("name lookup failed: " + ec.message());
 
     boost::system::error_code result = asio::error::would_block;
     bool timedOut = false;
@@ -103,9 +103,9 @@ void Session::Connect(const std::string &host, int port, std::chrono::seconds ti
     io_.restart();
 
     if (timedOut)
-        throw Error("connection to " + host + " port " + std::to_string(port) + " timed out");
+        throw Error("port " + std::to_string(port) + ": connection timed out");
     if (result)
-        throw Error("cannot connect to " + host + " port " + std::to_string(port) + ": " + result.message());
+        throw Error("port " + std::to_string(port) + ": " + result.message());
     socket_.set_option(tcp::no_delay(true), ec); // interactive keystrokes
 }
 
@@ -172,6 +172,47 @@ std::string Session::LastError() const
     int len = 0;
     libssh2_session_last_error(session_, &msg, &len, 0);
     return msg ? std::string(msg, static_cast<size_t>(len)) : "unknown error";
+}
+
+std::string DescribeDrop(int rc, const std::string &libssh2Message, SocketState state, const std::string &socketError)
+{
+    const bool socketLevel = rc == LIBSSH2_ERROR_SOCKET_RECV || rc == LIBSSH2_ERROR_SOCKET_SEND ||
+                             rc == LIBSSH2_ERROR_SOCKET_DISCONNECT;
+    if (!socketLevel)
+        return libssh2Message;
+    switch (state)
+    {
+    case SocketState::Closed:
+        return "the server closed the connection";
+    case SocketState::Failed:
+        return socketError;
+    case SocketState::Open:
+        break;
+    }
+    // libssh2 saw a socket error that the socket no longer shows: keep libssh2's own words.
+    return "connection lost (" + libssh2Message + ")";
+}
+
+std::string Session::DropReason(int rc)
+{
+    // libssh2 only reports "transport read" and the like: it drops the socket's own error.
+    // Peek at the socket (non-blocking since the handshake) to tell an orderly close (EOF) from a
+    // reset. Both stay visible: recv keeps returning 0 after a FIN, and an error after a reset.
+    SocketState state = SocketState::Open;
+    std::string socketError;
+    if (socket_.is_open())
+    {
+        char byte;
+        const int n = ::recv(static_cast<SOCKET>(socket_.native_handle()), &byte, 1, MSG_PEEK);
+        if (n == 0)
+            state = SocketState::Closed;
+        else if (n == SOCKET_ERROR && ::WSAGetLastError() != WSAEWOULDBLOCK)
+        {
+            state = SocketState::Failed;
+            socketError = boost::system::error_code(::WSAGetLastError(), boost::system::system_category()).message();
+        }
+    }
+    return DescribeDrop(rc, LastError(), state, socketError);
 }
 
 void Session::Disconnect(const char *reason)

@@ -404,7 +404,8 @@ Attempt RunAttempt(SessionContext &ctx)
     // The shell ended. A clean end has an exit status and a closed channel; a dropped connection
     // (device rebooting) fails here, and a shell killed by a signal (e.g. on shutdown) has a signal.
     libssh2_channel_close(channel);
-    const bool closed = libssh2_channel_wait_closed(channel) == 0;
+    const int waitRc = libssh2_channel_wait_closed(channel);
+    const bool closed = waitRc == 0;
     const int status = libssh2_channel_get_exit_status(channel);
     char *signal = nullptr;
     libssh2_channel_get_exit_signal(channel, &signal, nullptr, nullptr, nullptr, nullptr, nullptr);
@@ -415,7 +416,7 @@ Attempt RunAttempt(SessionContext &ctx)
 
     if (!closed || !signalName.empty())
     {
-        Attempt a = Lost(!closed ? "connection closed while the shell was ending: " + session.LastError()
+        Attempt a = Lost(!closed ? "connection closed while the shell was ending: " + session.DropReason(waitRc)
                                  : "remote shell ended by signal SIG" + signalName,
                          true);
         a.altScreen = bridge.InAltScreen();

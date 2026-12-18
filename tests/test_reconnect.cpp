@@ -4,6 +4,7 @@
 #include "cli/CommandLine.h"
 #include "config/Profiles.h"
 #include "picker/ProfileForm.h"
+#include "ssh/Session.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -109,4 +110,20 @@ TEST_CASE("Saving with --reconnect stores autoReconnect, and the form keeps it",
     auto f = picker::FormFromProfile(p, false);
     CHECK(f.autoReconnect);
     CHECK(picker::ProfileFromForm(f, &p).autoReconnect);
+}
+
+TEST_CASE("A dropped connection tells EOF from a reset", "[reconnect]")
+{
+    using ssh::DescribeDrop;
+    using ssh::SocketState;
+    // libssh2's LIBSSH2_ERROR_SOCKET_RECV (-43): "transport read" alone is not shown.
+    CHECK(DescribeDrop(-43, "transport read", SocketState::Closed, "") == "the server closed the connection");
+    CHECK(DescribeDrop(-43, "transport read", SocketState::Failed, "An existing connection was forcibly closed") ==
+          "An existing connection was forcibly closed");
+    CHECK(DescribeDrop(-43, "transport read", SocketState::Open, "") == "connection lost (transport read)");
+    // LIBSSH2_ERROR_SOCKET_SEND (-7) and LIBSSH2_ERROR_SOCKET_DISCONNECT (-13) are socket errors too.
+    CHECK(DescribeDrop(-7, "Unable to send", SocketState::Closed, "") == "the server closed the connection");
+    CHECK(DescribeDrop(-13, "socket disconnected", SocketState::Closed, "") == "the server closed the connection");
+    // Other errors (protocol, decryption) keep libssh2's message.
+    CHECK(DescribeDrop(-4, "Invalid MAC received", SocketState::Closed, "") == "Invalid MAC received");
 }
