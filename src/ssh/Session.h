@@ -24,6 +24,18 @@ public:
 // when `legacy` is set (old switches and routers).
 std::string HostKeyPreference(LIBSSH2_SESSION *session, bool legacy = false);
 
+// What a peek at the socket shows after libssh2 reported an error.
+enum class SocketState
+{
+    Open,   // nothing wrong seen (no data waiting)
+    Closed, // the server closed the connection (EOF)
+    Failed, // the socket has an error, e.g. a reset
+};
+
+// The reason shown when an open connection fails with libssh2 error `rc`. For socket errors
+// libssh2's message ("transport read") says nothing useful, so the socket's state decides.
+std::string DescribeDrop(int rc, const std::string &libssh2Message, SocketState state, const std::string &socketError);
+
 class Session
 {
 public:
@@ -48,6 +60,9 @@ public:
 
     // libssh2's last error message for this session.
     std::string LastError() const;
+    // A readable reason for a libssh2 call on an open connection that failed with `rc`:
+    // "the server closed the connection", the socket's error, or libssh2's message.
+    std::string DropReason(int rc);
 
     // Tell the server we are leaving and close the socket.
     void Disconnect(const char *reason);

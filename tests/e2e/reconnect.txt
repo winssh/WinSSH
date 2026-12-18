@@ -10,7 +10,7 @@ expect READY_2
 send (sleep 2; kill -9 $PPID) & seq 1 200 | less\r
 expect-raw \e[?1049h
 mark
-expect [winssh] connection to
+expect [winssh] connection to ${HOST}: the server closed the connection
 expect-raw \e[?1049l
 expect [winssh] reconnecting to ${TARGET}
 expect [winssh] reconnected to ${TARGET}
@@ -30,7 +30,7 @@ expect Reconnect: on, this is reconnect 1
 #    cursor to the top of the screen and let the new session overwrite older lines.
 mark
 send kill -9 $PPID\r
-expect [winssh] connection to
+expect [winssh] connection to ${HOST}: the server closed the connection
 expect [winssh] reconnected to ${TARGET}
 reject-raw \e[?1049l
 send echo SECOND_$((5+5))\r
